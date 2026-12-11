@@ -75,6 +75,7 @@ function App() {
   const [loadingAttempt, setLoadingAttempt] = useState(0)
   const musicRef = useRef<HTMLAudioElement | null>(null)
   const warStartRef = useRef<HTMLAudioElement | null>(null)
+  const isMutedRef = useRef(isMuted)
   const warStartedRef = useRef(false)
   const [war, setWar] = useState<WarSnapshot>({
     status: 'menu',
@@ -111,6 +112,10 @@ useEffect(() => {
     )
   }
 }, [])
+
+useEffect(() => {
+  isMutedRef.current = isMuted
+}, [isMuted])
   useEffect(() => {
     let cancelled = false
 
@@ -168,16 +173,18 @@ useEffect(() => {
   }, [])
 
   const handleInkReward = useCallback((reward: InkReward) => {
-    setInkRewards((rewards) => [...rewards, reward])
-    if (!isMuted) {
-      playCue([520, 660], 0.07, 0.025)
-    }
-    window.setTimeout(() => {
-      setInkRewards((rewards) =>
-        rewards.filter((item) => item.id !== reward.id),
-      )
-    }, 850)
-  }, [isMuted])
+  setInkRewards((rewards) => [...rewards, reward])
+
+  if (!isMutedRef.current) {
+    playCue([520, 660], 0.07, 0.025)
+  }
+
+  window.setTimeout(() => {
+    setInkRewards((rewards) =>
+      rewards.filter((item) => item.id !== reward.id),
+    )
+  }, 850)
+}, [])
 
   const handlePurchase = (type: SoldierType) => {
     if (engineRef.current?.purchaseSoldier(type)) {
@@ -262,6 +269,9 @@ useEffect(() => {
       warStartRef.current = null
     }
   }, [])
+  useEffect(() => {
+  console.log('Mute state:', isMuted)
+}, [isMuted])
 
   useEffect(() => {
     if (musicRef.current) musicRef.current.muted = isMuted
@@ -354,6 +364,9 @@ useEffect(() => {
       return nextPaused
     })
   }
+const handleMuteToggle = () => {
+  setIsMuted((prev) => !prev)
+}
 
   const handleRestart = () => {
     setIsPaused(false)
@@ -496,7 +509,7 @@ useEffect(() => {
         onUndo={handleUndo}
         onClear={handleClear}
         onPauseToggle={handlePauseToggle}
-        onMuteToggle={() => setIsMuted((muted) => !muted)}
+       onMuteToggle={handleMuteToggle}
         onStartWar={handleStartWar}
         onPurchaseTower={handlePurchaseTower}
         onOpenArmy={() => setIsEncyclopediaOpen(true)}
