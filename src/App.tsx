@@ -57,6 +57,9 @@ function App() {
     useState<SoldierType>('swordsman')
   const [isPaused, setIsPaused] = useState(false)
   const [isMuted, setIsMuted] = useState(false)
+  const [isPageVisible, setIsPageVisible] = useState(
+  !document.hidden
+)
   const [isWarStarted, setIsWarStarted] = useState(false)
   const [hasDrawings, setHasDrawings] = useState(false)
   const [audioError, setAudioError] = useState('')
@@ -91,7 +94,23 @@ function App() {
     unlockedSoldiers: ['swordsman'],
     archerTowerStatus: 'available',
   })
+useEffect(() => {
+  const handleVisibilityChange = () => {
+    setIsPageVisible(!document.hidden)
+  }
 
+  document.addEventListener(
+    'visibilitychange',
+    handleVisibilityChange
+  )
+
+  return () => {
+    document.removeEventListener(
+      'visibilitychange',
+      handleVisibilityChange
+    )
+  }
+}, [])
   useEffect(() => {
     let cancelled = false
 
@@ -249,14 +268,21 @@ function App() {
     if (warStartRef.current) warStartRef.current.muted = isMuted
   }, [isMuted])
 
-  useEffect(() => {
-    const music = musicRef.current
-    if (!music) return
+useEffect(() => {
+  const music = musicRef.current
+  if (!music) return
 
-    if (war.status !== 'menu' || isPaused || isMuted) {
-      music.pause()
-    }
-  }, [isMuted, isPaused, war.status])
+  if (
+    !isPageVisible ||
+    war.status !== 'menu' ||
+    isPaused ||
+    isMuted
+  ) {
+    music.pause()
+  } else if (!warStartedRef.current) {
+    void music.play().catch(() => {})
+  }
+}, [isPageVisible, isMuted, isPaused, war.status])
 
   useEffect(() => {
     const warStart = warStartRef.current
@@ -268,7 +294,7 @@ function App() {
       war.status === 'wave-completed' ||
       war.status === 'boss-battle'
 
-    if (battleActive && !isPaused && !isMuted) {
+    if (battleActive && !isPaused && !isMuted && isPageVisible) {
       void warStart.play().catch((error: unknown) => {
         if (
           error instanceof DOMException &&
@@ -285,10 +311,10 @@ function App() {
     } else {
       warStart.pause()
     }
-  }, [isMuted, isPaused, war.status])
+  }, [isMuted, isPaused, war.status, isPageVisible])
 
-  useEffect(() => {
-    if (isMuted) return
+  useEffect(() => { 
+     if (isMuted || !isPageVisible) return
     if (war.status === 'boss-battle') {
       playCue([110, 146, 110, 196, 146], 0.22, 0.04)
     } else if (war.status === 'victory') {
@@ -300,7 +326,7 @@ function App() {
     } else if (war.status === 'preparation') {
       playCue([260, 330], 0.14, 0.04)
     }
-  }, [isMuted, war.status])
+  }, [isMuted, war.status , isPageVisible])
 
   const handleStartWar = () => {
     if (war.status !== 'menu') return
