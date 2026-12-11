@@ -1,3 +1,5 @@
+
+
 type LoadingScreenProps = {
   progress: number
   error: string | null
@@ -11,9 +13,9 @@ export function LoadingScreen({
 }: LoadingScreenProps) {
   return (
     <section className="loading-screen" aria-live="polite">
-      <div className="loading-mark" aria-hidden="true">
-        <span>PA</span>
-      </div>
+   <div className="loading-mark" aria-hidden="true">
+  <img src="/webicon.jpg" alt="" className="loading-logo" />
+</div>
       <h1>PAPER ARMY</h1>
       <p>{error ?? 'Preparing the battlefield...'}</p>
 
