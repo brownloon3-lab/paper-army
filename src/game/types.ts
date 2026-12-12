@@ -57,6 +57,7 @@ export type EnemyType =
 
 export type EnemyTarget =
   | { kind: 'soldier'; target: import('./Soldier').Soldier }
+  | { kind: 'tower'; target: import('./ArcherTower').ArcherTower }
   | { kind: 'fence'; target: import('./GameEngine').Fence }
   | { kind: 'base'; target: null }
 

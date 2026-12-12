@@ -32,7 +32,7 @@ export const WAVE_CONFIG: WaveConfig[] = [
     damageMultiplier: 1.08,
     speedMultiplier: 1.03,
     enemyTypes: ['swordsman', 'clubman', 'spearman'],
-    preparationSeconds: 4,
+    preparationSeconds: 5,
     completionReward: 35,
   },
   {
@@ -43,7 +43,7 @@ export const WAVE_CONFIG: WaveConfig[] = [
     damageMultiplier: 1.15,
     speedMultiplier: 1.12,
     enemyTypes: ['swordsman', 'fast-raider', 'spearman'],
-    preparationSeconds: 5,
+    preparationSeconds: 6,
     completionReward: 45,
   },
   {
@@ -54,7 +54,7 @@ export const WAVE_CONFIG: WaveConfig[] = [
     damageMultiplier: 1.25,
     speedMultiplier: 1.08,
     enemyTypes: ['armored', 'clubman', 'fast-raider'],
-    preparationSeconds: 5,
+    preparationSeconds: 7,
     completionReward: 55,
   },
   {
@@ -65,7 +65,7 @@ export const WAVE_CONFIG: WaveConfig[] = [
     damageMultiplier: 1.32,
     speedMultiplier: 1.12,
     enemyTypes: ['archer', 'swordsman', 'armored'],
-    preparationSeconds: 5,
+    preparationSeconds: 8,
     completionReward: 65,
   },
   {
@@ -76,7 +76,7 @@ export const WAVE_CONFIG: WaveConfig[] = [
     damageMultiplier: 1.42,
     speedMultiplier: 1.16,
     enemyTypes: ['swordsman', 'archer', 'spearman', 'fast-raider'],
-    preparationSeconds: 6,
+    preparationSeconds: 9,
     completionReward: 75,
   },
   {
@@ -87,7 +87,7 @@ export const WAVE_CONFIG: WaveConfig[] = [
     damageMultiplier: 1.52,
     speedMultiplier: 1.18,
     enemyTypes: ['armored', 'spearman', 'clubman', 'knife-fighter'],
-    preparationSeconds: 6,
+    preparationSeconds: 10,
     completionReward: 85,
   },
   {
@@ -98,7 +98,7 @@ export const WAVE_CONFIG: WaveConfig[] = [
     damageMultiplier: 1.62,
     speedMultiplier: 1.22,
     enemyTypes: ['archer', 'armored', 'fast-raider', 'spearman'],
-    preparationSeconds: 6,
+    preparationSeconds: 11,
     completionReward: 100,
   },
   {
@@ -109,7 +109,7 @@ export const WAVE_CONFIG: WaveConfig[] = [
     damageMultiplier: 1.75,
     speedMultiplier: 1.25,
     enemyTypes: ['elite', 'armored', 'archer', 'fast-raider'],
-    preparationSeconds: 7,
+    preparationSeconds: 12,
     completionReward: 120,
   },
 ]
@@ -122,6 +122,6 @@ export const BOSS_WAVE: WaveConfig = {
   damageMultiplier: 1,
   speedMultiplier: 1,
   enemyTypes: ['boss'],
-  preparationSeconds: 4,
+  preparationSeconds: 13,
   completionReward: 250,
 }

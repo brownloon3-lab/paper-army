@@ -39,26 +39,46 @@ export class DrawingRecognizer {
   recognize(
     stroke: Stroke,
     selectedType?: SoldierType,
+    scale = 1,
   ): RecognizedDrawing | null {
     if (stroke.tool !== 'pencil' || stroke.points.length < 8) return null
 
     const bounds = this.getBounds(stroke.points)
-    if (Math.max(bounds.width, bounds.height) < this.config.minimumSize) {
+    const minimumSize = this.config.minimumSize * scale
+    if (Math.max(bounds.width, bounds.height) < minimumSize) {
       return null
     }
 
+    const closed = this.isClosed(stroke.points, bounds)
+    const verticalAspectRatio =
+      bounds.height / Math.max(1, bounds.width)
+    const first = stroke.points[0]
+    const last = stroke.points.at(-1)
     if (
-      bounds.height > bounds.width * 2.35 &&
-      bounds.height > this.config.minimumSize * 1.6
+      !closed &&
+      first &&
+      last &&
+      verticalAspectRatio >= 2 &&
+      Math.hypot(last.x - first.x, last.y - first.y) /
+        Math.max(1, this.getPathLength(stroke.points)) >=
+        0.9
+    ) {
+      return null
+    }
+
+    const aspectRatio = bounds.width / Math.max(1, bounds.height)
+    if (
+      !closed &&
+      stroke.points.length >= 8 &&
+      bounds.width >= minimumSize * 1.5 &&
+      aspectRatio >= 1.3
     ) {
       return { kind: 'fence' }
     }
-
     const normalized = this.normalize(
       this.resample(stroke.points, this.config.resampleCount),
       bounds,
     )
-    const closed = this.isClosed(stroke.points, bounds)
     const corners = this.getCorners(normalized)
     const directionChanges = this.countDirectionChanges(normalized)
     const pathLength = this.getPathLength(normalized)

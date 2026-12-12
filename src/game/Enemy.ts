@@ -91,6 +91,9 @@ export class Enemy {
   entranceProgress = 0
   bossAttackPending = false
   bossAttackReady = false
+  directionX: number = -1
+  directionY: number = 0
+  facingX: -1 | 1 = -1
   x: number
   y: number
 
@@ -102,6 +105,8 @@ export class Enemy {
     healthMultiplier = 1,
     damageMultiplier = 1,
     speedMultiplier = 1,
+    directionX = -1,
+    directionY = 0,
   ) {
     this.type = type
     this.x = x
@@ -113,6 +118,9 @@ export class Enemy {
       damage: ENEMY_STATS[type].damage * damageMultiplier + wave * 1.2,
     }
     this.health = this.stats.health
+    this.directionX = directionX
+    this.directionY = directionY
+    this.facingX = directionX < 0 ? -1 : 1
   }
 
   update(deltaSeconds: number): void {
@@ -133,9 +141,34 @@ export class Enemy {
   }
 
   move(deltaSeconds: number): void {
-    this.x -= this.stats.speed * deltaSeconds
+    this.x += this.directionX * this.stats.speed * deltaSeconds
+    this.y += this.directionY * this.stats.speed * deltaSeconds
   }
 
+  faceToward(targetX: number): void {
+    const dx = targetX - this.x
+    if (Math.abs(dx) > 0.01) this.facingX = dx < 0 ? -1 : 1
+  }
+
+  moveToward(
+    targetX: number,
+    targetY: number,
+    deltaSeconds: number,
+  ): void {
+    const dx = targetX - this.x
+    const dy = targetY - this.y
+    const distance = Math.hypot(dx, dy)
+
+    this.faceToward(targetX)
+    if (distance < 2) return
+
+    this.directionX = dx / distance
+    this.directionY = dy / distance
+
+    const movement = Math.min(this.stats.speed * deltaSeconds, distance)
+    this.x += this.directionX * movement
+    this.y += this.directionY * movement
+  }
   hit(damage: number): void {
     this.health -= damage
     if (this.health <= 0) {
@@ -170,7 +203,7 @@ export class Enemy {
   }
 
   draw(context: CanvasRenderingContext2D, size: BattlefieldSize): void {
-    const scale = Math.min(1, size.width / 900, size.height / 560)
+    const scale = Math.min(size.width / 900, size.height / 560)
     const radius = this.radius * scale * (this.type === 'boss' ? 2.1 : 1)
     const walk = this.state === 'walking'
       ? Math.sin(this.animationTime * 9) * radius * 0.12
@@ -180,6 +213,7 @@ export class Enemy {
       : 0
     context.save()
     context.translate(this.x, this.y)
+    context.scale(this.facingX, 1)
     if (this.type === 'boss') {
       context.scale(
         0.55 + this.entranceProgress * 0.45,

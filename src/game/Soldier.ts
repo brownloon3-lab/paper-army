@@ -52,27 +52,37 @@ export class Soldier {
     this.formationY = y
   }
 
-  moveTowardFormation(deltaSeconds: number): boolean {
-    const deltaX = this.formationX - this.x
-    const deltaY = this.formationY - this.y
-    const distance = Math.hypot(deltaX, deltaY)
-    if (distance < 4) return false
+ moveTowardFormation(deltaSeconds: number): boolean {
+  const deltaX = this.formationX - this.x
+  const deltaY = this.formationY - this.y
+  const distance = Math.hypot(deltaX, deltaY)
 
-    const speed = this.stats.speed * deltaSeconds
-    this.x += (deltaX / distance) * Math.min(speed, distance)
-    this.y += (deltaY / distance) * Math.min(speed, distance)
-    return true
-  }
+  if (distance < 4) return false
 
-  moveToward(x: number, y: number, deltaSeconds: number): void {
-    const deltaX = x - this.x
-    const deltaY = y - this.y
-    const distance = Math.hypot(deltaX, deltaY)
-    if (distance === 0) return
-    const speed = this.stats.speed * deltaSeconds
-    this.x += (deltaX / distance) * Math.min(speed, distance)
-    this.y += (deltaY / distance) * Math.min(speed * 0.35, distance)
-  }
+  const speed = this.stats.speed * deltaSeconds
+  const movement = Math.min(speed, distance)
+
+  this.x += (deltaX / distance) * movement
+  this.y += (deltaY / distance) * movement
+
+  return true
+}
+
+ 
+moveToward(x: number, y: number, deltaSeconds: number): void {
+  const deltaX = x - this.x
+  const deltaY = y - this.y
+  const distance = Math.hypot(deltaX, deltaY)
+
+  if (distance === 0) return
+
+  const speed = this.stats.speed * deltaSeconds
+  const movement = Math.min(speed, distance)
+
+  this.x += (deltaX / distance) * movement
+  this.y += (deltaY / distance) * movement
+}
+
 
   hit(damage: number): void {
     this.health -= damage
@@ -104,7 +114,7 @@ export class Soldier {
   }
 
   draw(context: CanvasRenderingContext2D, size: BattlefieldSize): void {
-    const scale = Math.min(1, size.width / 900, size.height / 560)
+    const scale = Math.min(size.width / 900, size.height / 560)
     const radius = this.radius * scale
     const walk = this.state === 'walking'
       ? Math.sin(this.animationTime * 9) * radius * 0.12

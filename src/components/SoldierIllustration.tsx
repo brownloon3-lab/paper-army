@@ -11,9 +11,9 @@ export function SoldierIllustration({
 }: SoldierIllustrationProps) {
   const weapon =
     type === 'archer'
-      ? 'M24 19 Q31 25 24 31 M24 19 L24 31'
+      ? 'M24 19 Q31 25 24 31 M24 19 L24 31 '
       : type === 'spearman'
-        ? 'M24 32 L29 8'
+        ? 'M24 32 L29 8 '
         : type === 'shield-guard'
           ? 'M17 21 A6 6 0 1 0 17 33 M17 21 L17 33'
           : type === 'medic'
@@ -23,6 +23,7 @@ export function SoldierIllustration({
               : type === 'ink-farmer'
                 ? 'M24 31 L26 15 Q31 17 30 23 Q30 27 25 27'
                 : 'M24 32 L27 12'
+                  
 
   return (
     <svg className={className} viewBox="0 0 40 40" aria-hidden="true">

@@ -1,5 +1,6 @@
 import { SOLDIER_CONFIG } from '../game/soldierConfig'
 import { SOLDIER_OPTIONS } from '../game/soldierCatalog'
+import { ARCHER_TOWER_PRICE, type ArcherTowerStatus } from '../game/ArcherTower'
 import { SoldierIllustration } from './SoldierIllustration'
 import type { SoldierType } from '../game/types'
 
@@ -9,7 +10,7 @@ type SoldierSelectionToolbarProps = {
   coins: number
   cooldownSeconds: number
   unlockedSoldiers: SoldierType[]
-  towerStatus: 'available' | 'purchased' | 'destroyed'
+  towerStatus: ArcherTowerStatus
   onSelect: (type: SoldierType) => void
   onPurchase: (type: SoldierType) => void
   onPurchaseTower: () => void
@@ -38,9 +39,9 @@ export function SoldierSelectionToolbar({
       <div className="soldier-options">
         <button
           type="button"
-          className={`soldier-option tower-option${towerStatus === 'purchased' ? ' is-selected' : ''}`}
-          aria-pressed={towerStatus === 'purchased'}
-          disabled={towerStatus === 'purchased' || coins < 200}
+          className={`soldier-option tower-option${towerStatus === 'active' ? ' is-selected' : ''}`}
+          aria-pressed={towerStatus === 'active'}
+          disabled={towerStatus === 'active' || coins < ARCHER_TOWER_PRICE}
           onClick={onPurchaseTower}
         >
           <span className="tower-preview" aria-hidden="true">
@@ -48,15 +49,21 @@ export function SoldierSelectionToolbar({
           </span>
           <span className="soldier-option-copy">
             <strong>Archer Tower</strong>
-            <span>Automatic defense</span>
+            <span>
+              {towerStatus === 'active'
+                ? 'Active in the battlefield'
+                : towerStatus === 'destroyed'
+                  ? 'Destroyed · rebuild'
+                  : 'Automatic defense'}
+            </span>
           </span>
           <span className="soldier-gesture" aria-hidden="true">
             ↟
           </span>
           <span className="soldier-cost">
-            {towerStatus !== 'purchased'
-              ? '200 coins'
-              : 'Purchased'}
+            {towerStatus === 'active'
+              ? 'Active'
+              : `${ARCHER_TOWER_PRICE} coins`}
           </span>
         </button>
         {SOLDIER_OPTIONS.map((option) => {

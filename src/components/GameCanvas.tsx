@@ -53,11 +53,14 @@ export function GameCanvas({
     onEngineReady(engine)
     engine.resize()
 
-    const resizeObserver = new ResizeObserver(() => engine.resize())
-    resizeObserver.observe(canvas)
+    const handleResize = () => engine.resize()
+    const resizeObserver = new ResizeObserver(handleResize)
+    resizeObserver.observe(canvas.parentElement ?? canvas)
+    window.addEventListener('resize', handleResize)
 
     return () => {
       resizeObserver.disconnect()
+      window.removeEventListener('resize', handleResize)
       engine.dispose()
       engineRef.current = null
     }

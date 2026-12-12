@@ -93,7 +93,7 @@ function App() {
     bossMaxHealth: 0,
     coinsEarned: 0,
     unlockedSoldiers: ['swordsman'],
-    archerTowerStatus: 'available',
+    archerTowerStatus: 'not-purchased',
   })
 useEffect(() => {
   const handleVisibilityChange = () => {
@@ -490,7 +490,7 @@ const handleMuteToggle = () => {
               {war.status === 'victory' ? 'Play Again' : 'Retry'}
             </button>
             <button type="button" onClick={handleMainMenu}>
-              Main Menu
+              Go to Base
             </button>
           </div>
         </section>
@@ -503,15 +503,12 @@ const handleMuteToggle = () => {
         warStatus={war.status}
         canUndo={hasDrawings}
         canClear={hasDrawings}
-        towerStatus={war.archerTowerStatus}
-        coins={war.coins}
         onToolChange={setTool}
         onUndo={handleUndo}
         onClear={handleClear}
         onPauseToggle={handlePauseToggle}
        onMuteToggle={handleMuteToggle}
         onStartWar={handleStartWar}
-        onPurchaseTower={handlePurchaseTower}
         onOpenArmy={() => setIsEncyclopediaOpen(true)}
       />
       {audioError && (

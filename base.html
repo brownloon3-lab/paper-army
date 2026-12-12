@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Legendary Citadel Base Render</title>
+  <style>
+    body {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      background-color: #1f1916;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    canvas {
+      background: radial-gradient(circle at 35% 30%, #3b2d23 0%, #1c1511 100%);
+      border: 2px solid #d4af37;
+      border-radius: 6px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+    }
+    .controls {
+      margin-top: 16px;
+      display: flex;
+      gap: 10px;
+    }
+    button {
+      padding: 8px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #1c1511;
+      background-color: #e6c15a;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    button:hover {
+      background-color: #f5d77f;
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="battlefield" width="900" height="560"></canvas>
+
+  <div class="controls">
+    <button id="hitBtn">Hit Base (-15 HP)</button>
+    <button id="resetBtn">Restore Citadel</button>
+  </div>
+
+  <script>
+    class Base {
+      constructor() {
+        this.animationTime = 0;
+        this.hitTimer = 0;
+      }
+
+      update(deltaSeconds) {
+        this.animationTime += deltaSeconds;
+        this.hitTimer = Math.max(0, this.hitTimer - deltaSeconds);
+      }
+
+      hit() {
+        this.hitTimer = 0.28;
+      }
+
+      // Helper for floating diamond rune crystals
+      drawRuneCrystal(context, cx, cy, size, glowColor) {
+        context.save();
+        context.fillStyle = glowColor;
+        context.shadowColor = glowColor;
+        context.shadowBlur = 10;
+        context.beginPath();
+        context.moveTo(cx, cy - size * 1.4);
+        context.lineTo(cx + size * 0.85, cy);
+        context.lineTo(cx, cy + size * 1.4);
+        context.lineTo(cx - size * 0.85, cy);
+        context.closePath();
+        context.fill();
+
+        // Inner highlight facet
+        context.fillStyle = '#ffffff';
+        context.globalAlpha = 0.7;
+        context.beginPath();
+        context.moveTo(cx, cy - size * 1.1);
+        context.lineTo(cx + size * 0.35, cy);
+        context.lineTo(cx, cy + size * 0.6);
+        context.closePath();
+        context.fill();
+        context.restore();
+      }
+
+      // Helper for ornate gold-capped pillars
+      drawPillar(context, cx, topY, bottomY, width, scale) {
+        const hw = width / 2;
+        // Marble shaft
+        context.fillStyle = '#ede3cf';
+        context.strokeStyle = '#3a2b1c';
+        context.lineWidth = Math.max(1.5, 2 * scale);
+        context.fillRect(cx - hw, topY, width, bottomY - topY);
+        context.strokeRect(cx - hw, topY, width, bottomY - topY);
+
+        // Gold capital & base plinth
+        context.fillStyle = '#d4af37';
+        context.fillRect(cx - hw - 3 * scale, topY - 4 * scale, width + 6 * scale, 5 * scale);
+        context.strokeRect(cx - hw - 3 * scale, topY - 4 * scale, width + 6 * scale, 5 * scale);
+
+        context.fillRect(cx - hw - 3 * scale, bottomY - 5 * scale, width + 6 * scale, 5 * scale);
+        context.strokeRect(cx - hw - 3 * scale, bottomY - 5 * scale, width + 6 * scale, 5 * scale);
+      }
+
+      draw(context, size, health, maxHealth) {
+        const scale = Math.min(1.12, size.width / 860, size.height / 540);
+        const totalW = 216 * scale;
+        const left = Math.max(24, size.width * 0.042);
+        const groundY = size.height * 0.81;
+        const centerX = left + totalW / 2;
+
+        const hitShake =
+          this.hitTimer > 0
+            ? Math.sin(this.hitTimer * 90) * 3.5 * scale * (this.hitTimer / 0.28)
+            : 0;
+
+        const hpRatio = Math.max(0, health / maxHealth);
+        const magicColor = hpRatio > 0.35 ? '#38bdf8' : '#ef4444';
+
+        context.save();
+        context.translate(hitShake, 0);
+        context.lineCap = 'round';
+        context.lineJoin = 'round';
+
+        const ink = '#2b2015';
+        const marbleLight = '#f5eedc';
+        const marbleMid = '#dfd2b8';
+        const gold = '#d4af37';
+        const goldBright = '#f7d96b';
+
+        // 1. GRAND CENTRAL SANCTUARY SPIRE & CELESTIAL DOME
+        const domeR = 34 * scale;
+        const domeBaseY = groundY - 126 * scale;
+
+        // Golden Spire Finial above dome
+        const spireTipY = domeBaseY - domeR - 36 * scale;
+        context.strokeStyle = ink;
+        context.fillStyle = goldBright;
+        context.lineWidth = Math.max(2, 2.5 * scale);
+        context.beginPath();
+        context.moveTo(centerX, spireTipY);
+        context.lineTo(centerX + 7 * scale, domeBaseY - domeR + 2 * scale);
+        context.lineTo(centerX - 7 * scale, domeBaseY - domeR + 2 * scale);
+        context.closePath();
+        context.fill();
+        context.stroke();
+
+        // Sunburst Halo behind Spire
+        const haloPulse = 1 + Math.sin(this.animationTime * 2.5) * 0.06;
+        context.save();
+        context.strokeStyle = goldBright;
+        context.globalAlpha = 0.45;
+        context.lineWidth = 2 * scale;
+        context.beginPath();
+        context.arc(centerX, domeBaseY - domeR - 14 * scale, 16 * scale * haloPulse, 0, Math.PI * 2);
+        context.stroke();
+        context.restore();
+
+        // Royal Dome (Crimson/Royal Blue depending on health, trimmed in gold)
+        context.fillStyle = hpRatio > 0.35 ? '#1e40af' : '#991b1b';
+        context.strokeStyle = ink;
+        context.lineWidth = Math.max(2, 3 * scale);
+        context.beginPath();
+        context.arc(centerX, domeBaseY, domeR, Math.PI, 0);
+        context.closePath();
+        context.fill();
+        context.stroke();
+
+        // Gold ribbing on dome
+        context.strokeStyle = gold;
+        context.lineWidth = Math.max(1.5, 2 * scale);
+        context.beginPath();
+        context.arc(centerX, domeBaseY, domeR * 0.55, Math.PI, 0);
+        context.stroke();
+
+        // 2. UPPER TEMPLE COLONNADE
+        const upperW = 112 * scale;
+        const upperLeft = centerX - upperW / 2;
+        const upperBottom = groundY - 76 * scale;
+
+        context.fillStyle = marbleMid;
+        context.strokeStyle = ink;
+        context.lineWidth = Math.max(2, 2.5 * scale);
+        context.fillRect(upperLeft, domeBaseY, upperW, upperBottom - domeBaseY);
+        context.strokeRect(upperLeft, domeBaseY, upperW, upperBottom - domeBaseY);
+
+        // Gold cornices
+        context.fillStyle = gold;
+        context.fillRect(upperLeft - 5 * scale, domeBaseY - 4 * scale, upperW + 10 * scale, 7 * scale);
+        context.strokeRect(upperLeft - 5 * scale, domeBaseY - 4 * scale, upperW + 10 * scale, 7 * scale);
+
+        // 4 Classical Pillars across upper tier
+        [-38, -14, 14, 38].forEach((dx) => {
+          this.drawPillar(context, centerX + dx * scale, domeBaseY + 7 * scale, upperBottom, 8 * scale, scale);
+        });
+
+        // 3. LOWER CITADEL BASTION & WING TOWERS
+        const lowerTop = upperBottom;
+        context.fillStyle = marbleLight;
+        context.strokeStyle = ink;
+        context.lineWidth = Math.max(2, 3 * scale);
+
+        // Main lower wall
+        context.beginPath();
+        context.moveTo(left + 14 * scale, groundY);
+        context.lineTo(left + 22 * scale, lowerTop);
+        context.lineTo(left + totalW - 22 * scale, lowerTop);
+        context.lineTo(left + totalW - 14 * scale, groundY);
+        context.closePath();
+        context.fill();
+        context.stroke();
+
+        // Flanking Wing Obelisks / Guard Towers
+        [
+          { x: left, side: -1 },
+          { x: left + totalW - 34 * scale, side: 1 }
+        ].forEach((wing, idx) => {
+          const wW = 34 * scale;
+          const wTop = groundY - 102 * scale;
+          const wCenter = wing.x + wW / 2;
+
+          // Tower body
+          context.fillStyle = marbleMid;
+          context.strokeStyle = ink;
+          context.lineWidth = Math.max(2, 2.8 * scale);
+          context.fillRect(wing.x, wTop, wW, groundY - wTop);
+          context.strokeRect(wing.x, wTop, wW, groundY - wTop);
+
+          // Pyramid Gold Cap
+          context.fillStyle = gold;
+          context.beginPath();
+          context.moveTo(wCenter, wTop - 22 * scale);
+          context.lineTo(wing.x + wW + 3 * scale, wTop);
+          context.lineTo(wing.x - 3 * scale, wTop);
+          context.closePath();
+          context.fill();
+          context.stroke();
+
+          // Gold trim band
+          context.fillRect(wing.x, wTop + 26 * scale, wW, 5 * scale);
+          context.strokeRect(wing.x, wTop + 26 * scale, wW, 5 * scale);
+
+          // Floating Levitating Rune Crystal above each side tower
+          const floatY = wTop - 36 * scale + Math.sin(this.animationTime * 2.8 + idx * 1.8) * 3.5 * scale;
+          this.drawRuneCrystal(context, wCenter, floatY, 6.5 * scale, magicColor);
+        });
+
+        // 4. GRAND ARCHED SANCTUM GATEWAY & GOLDEN PORTAL
+        const gateW = 64 * scale;
+        const gateH = 54 * scale;
+        const gateLeft = centerX - gateW / 2;
+        const gateRight = centerX + gateW / 2;
+        const archRadius = gateW / 2;
+        const archCenterY = groundY - gateH + archRadius;
+
+        // Outer golden arch frame
+        context.fillStyle = gold;
+        context.strokeStyle = ink;
+        context.lineWidth = Math.max(2, 2.8 * scale);
+        context.beginPath();
+        context.moveTo(gateLeft - 6 * scale, groundY);
+        context.lineTo(gateLeft - 6 * scale, archCenterY);
+        context.arc(centerX, archCenterY, archRadius + 6 * scale, Math.PI, 0);
+        context.lineTo(gateRight + 6 * scale, groundY);
+        context.closePath();
+        context.fill();
+        context.stroke();
+
+        // Inner glowing portal / heavy oak & gold doors
+        context.fillStyle = '#1e293b';
+        context.beginPath();
+        context.moveTo(gateLeft, groundY);
+        context.lineTo(gateLeft, archCenterY);
+        context.arc(centerX, archCenterY, archRadius, Math.PI, 0);
+        context.lineTo(gateRight, groundY);
+        context.closePath();
+        context.fill();
+        context.stroke();
+
+        // Radiant inner energy veil
+        const portalPulse = 0.65 + Math.sin(this.animationTime * 3.2) * 0.2;
+        context.save();
+        context.fillStyle = magicColor;
+        context.globalAlpha = portalPulse * 0.55;
+        context.fill();
+        context.restore();
+
+        // Ornate center sun-emblem on gate
+        context.strokeStyle = goldBright;
+        context.lineWidth = Math.max(1.5, 2 * scale);
+        context.beginPath();
+        context.arc(centerX, archCenterY + 6 * scale, 10 * scale, 0, Math.PI * 2);
+        context.stroke();
+
+        // Stepped marble threshold at base
+        context.fillStyle = marbleMid;
+        context.strokeStyle = ink;
+        context.lineWidth = Math.max(1.5, 2 * scale);
+        context.fillRect(gateLeft - 12 * scale, groundY - 6 * scale, gateW + 24 * scale, 6 * scale);
+        context.strokeRect(gateLeft - 12 * scale, groundY - 6 * scale, gateW + 24 * scale, 6 * scale);
+
+        // 5. ORNATE GOLDEN HEALTH BAR
+        const barWidth = 144 * scale;
+        const barHeight = 10 * scale;
+        const barX = centerX - barWidth / 2;
+        const barY = spireTipY - 26 * scale;
+
+        context.fillStyle = '#261c14';
+        context.fillRect(barX, barY, barWidth, barHeight);
+
+        context.fillStyle = hpRatio > 0.35 ? goldBright : '#dc2626';
+        context.fillRect(barX, barY, barWidth * hpRatio, barHeight);
+
+        context.strokeStyle = gold;
+        context.lineWidth = Math.max(1.5, 2 * scale);
+        context.strokeRect(barX, barY, barWidth, barHeight);
+
+        // 6. ARCANE IMPACT BURST ON HIT
+        if (this.hitTimer > 0) {
+          const hitAlpha = this.hitTimer / 0.28;
+          context.globalAlpha = hitAlpha;
+          context.strokeStyle = goldBright;
+          context.lineWidth = 3 * scale;
+          for (let i = 0; i < 8; i++) {
+            const angle = (i / 8) * Math.PI * 2 + this.animationTime;
+            context.beginPath();
+            context.moveTo(
+              centerX + Math.cos(angle) * 24 * scale,
+              groundY - 56 * scale + Math.sin(angle) * 24 * scale
+            );
+            context.lineTo(
+              centerX + Math.cos(angle) * 48 * scale,
+              groundY - 56 * scale + Math.sin(angle) * 48 * scale
+            );
+            context.stroke();
+          }
+        }
+
+        context.restore();
+      }
+    }
+
+    // --- Setup & Render Loop ---
+    const canvas = document.getElementById('battlefield');
+    const ctx = canvas.getContext('2d');
+    const base = new Base();
+
+    const maxHealth = 100;
+    let health = 100;
+    let lastTime = performance.now();
+
+    document.getElementById('hitBtn').addEventListener('click', () => {
+      health = Math.max(0, health - 15);
+      base.hit();
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      health = maxHealth;
+    });
+
+    function loop(now) {
+      const deltaSeconds = (now - lastTime) / 1000;
+      lastTime = now;
+
+      const size = { width: canvas.width, height: canvas.height };
+
+      ctx.clearRect(0, 0, size.width, size.height);
+
+      // Gold-trimmed stone ground line
+      const groundY = size.height * 0.81;
+      ctx.strokeStyle = '#d4af37';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, groundY);
+      ctx.lineTo(size.width, groundY);
+      ctx.stroke();
+
+      base.update(deltaSeconds);
+      base.draw(ctx, size, health, maxHealth);
+
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

@@ -52,7 +52,7 @@ export function GameHUD({
       </div>
 
       <div className="hud-stats">
-        <Stat label="Base Health" value={`${baseHealth} HP`} icon="♥" />
+        <Stat label="Base Health" value={`${Math.floor(baseHealth)} HP`} icon="♥" />
         <Stat label="Coins" value={coins} icon="●" />
         <Stat label="Wave" value={`${wave} / 10`} icon="≋" />
         <Stat label="Enemies" value={remainingEnemies} icon="⚔" />

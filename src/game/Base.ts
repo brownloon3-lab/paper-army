@@ -1,12 +1,32 @@
+
 import type { BattlefieldSize } from './types'
+import { CampEnvironment } from './CampEnvironment'
 
 export class Base {
   private animationTime = 0
   private hitTimer = 0
+  private readonly camp = new CampEnvironment()
 
-  update(deltaSeconds: number): void {
+  update(
+    deltaSeconds: number,
+    size: BattlefieldSize,
+    warActive: boolean,
+  ): void {
     this.animationTime += deltaSeconds
     this.hitTimer = Math.max(0, this.hitTimer - deltaSeconds)
+    this.camp.update(deltaSeconds, size, warActive)
+  }
+
+  resetCamp(size: BattlefieldSize): void {
+    this.camp.reset(size)
+  }
+
+  drawEnvironment(context: CanvasRenderingContext2D, size: BattlefieldSize): void {
+    this.camp.drawBackground(context, size)
+  }
+
+  drawPeople(context: CanvasRenderingContext2D, size: BattlefieldSize): void {
+    this.camp.drawPeople(context, size)
   }
 
   hit(): void {
@@ -19,137 +39,403 @@ export class Base {
     health: number,
     maxHealth: number,
   ): void {
-    const scale = Math.min(1, size.width / 900, size.height / 560)
-    const baseWidth = 150 * scale
+    const scale = Math.min(size.width / 900, size.height / 560)
+
+    const baseWidth = 170 * scale
     const baseHeight = 190 * scale
+
     const left = Math.max(18, size.width * 0.035)
     const groundY = size.height * 0.77
     const top = groundY - baseHeight
-    const sway = Math.sin(this.animationTime * 1.35) * 1.2 * scale
+
+    const hp = maxHealth > 0
+      ? Math.max(0, Math.min(1, health / maxHealth))
+      : 0
+
+    const damaged = hp <= 0.7
+    const critical = hp <= 0.3
+
+    const sway =
+      Math.sin(this.animationTime * 1.35) * 0.6 * scale
+
     const hitShake =
       this.hitTimer > 0
-        ? Math.sin(this.hitTimer * 85) * 3 * scale * (this.hitTimer / 0.28)
+        ? Math.sin(this.hitTimer * 85) *
+          3 * scale *
+          (this.hitTimer / 0.28)
         : 0
 
     context.save()
+
     context.translate(sway + hitShake, 0)
+
     context.strokeStyle = '#25221f'
     context.fillStyle = '#f3ead4'
     context.lineWidth = Math.max(2, 3 * scale)
     context.lineCap = 'round'
     context.lineJoin = 'round'
 
+    // =================================
+    // 1. FOUNDATION
+    // =================================
+
     context.beginPath()
-    context.moveTo(left, groundY)
-    context.lineTo(left + 18 * scale, top + 56 * scale)
-    context.lineTo(left + 18 * scale, top + 16 * scale)
-    context.lineTo(left + 42 * scale, top + 16 * scale)
-    context.lineTo(left + 42 * scale, top)
-    context.lineTo(left + 68 * scale, top + 16 * scale)
-    context.lineTo(left + 94 * scale, top + 16 * scale)
-    context.lineTo(left + 94 * scale, top)
-    context.lineTo(left + 118 * scale, top + 16 * scale)
-    context.lineTo(left + 138 * scale, top + 16 * scale)
-    context.lineTo(left + 138 * scale, top + 56 * scale)
-    context.lineTo(left + baseWidth, groundY)
+    context.moveTo(left - 8 * scale, groundY)
+    context.lineTo(left + 178 * scale, groundY)
+    context.lineTo(left + 168 * scale, groundY - 13 * scale)
+    context.lineTo(left + 4 * scale, groundY - 13 * scale)
     context.closePath()
+
+    context.fillStyle = '#ded1b9'
     context.fill()
     context.stroke()
 
-    context.beginPath()
-    context.moveTo(left + 18 * scale, top + 56 * scale)
-    context.lineTo(left + 138 * scale, top + 56 * scale)
-    context.moveTo(left + 48 * scale, groundY)
-    context.lineTo(left + 48 * scale, top + 88 * scale)
-    context.lineTo(left + 108 * scale, top + 88 * scale)
-    context.lineTo(left + 108 * scale, groundY)
-    context.moveTo(left + 78 * scale, top + 88 * scale)
-    context.lineTo(left + 78 * scale, groundY)
-    context.stroke()
+    // Foundation brick details
+    context.lineWidth = 1.2 * scale
 
     context.beginPath()
-    context.arc(left + 78 * scale, top + 69 * scale, 8 * scale, Math.PI, 0)
-    context.lineTo(left + 86 * scale, top + 88 * scale)
-    context.lineTo(left + 70 * scale, top + 88 * scale)
+    context.moveTo(left + 10 * scale, groundY - 7 * scale)
+    context.lineTo(left + 54 * scale, groundY - 7 * scale)
+
+    context.moveTo(left + 85 * scale, groundY - 7 * scale)
+    context.lineTo(left + 160 * scale, groundY - 7 * scale)
+
+    context.moveTo(left + 45 * scale, groundY - 13 * scale)
+    context.lineTo(left + 45 * scale, groundY)
+
+    context.moveTo(left + 120 * scale, groundY - 13 * scale)
+    context.lineTo(left + 120 * scale, groundY)
+
+    context.stroke()
+
+    // =================================
+    // 2. MAIN FORTRESS BODY
+    // =================================
+
+    context.beginPath()
+
+    context.moveTo(left + 8 * scale, groundY - 13 * scale)
+
+    context.lineTo(left + 23 * scale, top + 58 * scale)
+
+    context.lineTo(left + 23 * scale, top + 20 * scale)
+
+    // Left battlement
+    context.lineTo(left + 43 * scale, top + 20 * scale)
+    context.lineTo(left + 43 * scale, top + 5 * scale)
+    context.lineTo(left + 65 * scale, top + 20 * scale)
+
+    // Middle battlement
+    context.lineTo(left + 91 * scale, top + 20 * scale)
+    context.lineTo(left + 91 * scale, top + 5 * scale)
+    context.lineTo(left + 113 * scale, top + 20 * scale)
+
+    // Right battlement
+    context.lineTo(left + 135 * scale, top + 20 * scale)
+    context.lineTo(left + 135 * scale, top + 5 * scale)
+    context.lineTo(left + 157 * scale, top + 20 * scale)
+
+    context.lineTo(left + 157 * scale, top + 58 * scale)
+
+    context.lineTo(left + 172 * scale, groundY - 13 * scale)
+
     context.closePath()
+
+    context.fillStyle = critical ? '#d7c5ad' : '#f3ead4'
+    context.fill()
     context.stroke()
 
-    context.lineWidth = Math.max(1, 1.5 * scale)
+    // =================================
+    // 3. TOP DEFENSIVE WALL
+    // =================================
+
     context.beginPath()
-    context.moveTo(left + 24 * scale, top + 68 * scale)
-    context.lineTo(left + 42 * scale, top + 65 * scale)
-    context.moveTo(left + 116 * scale, top + 68 * scale)
-    context.lineTo(left + 132 * scale, top + 65 * scale)
+
+    context.moveTo(left + 23 * scale, top + 58 * scale)
+    context.lineTo(left + 157 * scale, top + 58 * scale)
+
+    context.lineTo(left + 157 * scale, top + 72 * scale)
+    context.lineTo(left + 23 * scale, top + 72 * scale)
+
+    context.closePath()
+
+    context.fillStyle = '#e5d8c0'
+    context.fill()
     context.stroke()
 
+    // Wall separation line
+    context.beginPath()
+    context.moveTo(left + 23 * scale, top + 72 * scale)
+    context.lineTo(left + 157 * scale, top + 72 * scale)
+    context.stroke()
+
+    // =================================
+    // 4. STONE DETAILS
+    // =================================
+
+    context.lineWidth = 1.2 * scale
+    context.strokeStyle = '#71685a'
+
+    context.beginPath()
+
+    context.moveTo(left + 34 * scale, top + 83 * scale)
+    context.lineTo(left + 54 * scale, top + 80 * scale)
+
+    context.moveTo(left + 125 * scale, top + 82 * scale)
+    context.lineTo(left + 145 * scale, top + 79 * scale)
+
+    context.moveTo(left + 28 * scale, top + 115 * scale)
+    context.lineTo(left + 45 * scale, top + 113 * scale)
+
+    context.moveTo(left + 142 * scale, top + 116 * scale)
+    context.lineTo(left + 155 * scale, top + 114 * scale)
+
+    context.moveTo(left + 30 * scale, top + 145 * scale)
+    context.lineTo(left + 49 * scale, top + 143 * scale)
+
+    context.moveTo(left + 126 * scale, top + 146 * scale)
+    context.lineTo(left + 148 * scale, top + 143 * scale)
+
+    context.stroke()
+
+    // =================================
+    // 5. SIDE WINDOWS
+    // =================================
+
+    context.strokeStyle = '#25221f'
+    context.lineWidth = 2 * scale
+
+    const drawWindow = (x: number) => {
+      context.beginPath()
+      context.moveTo(x - 5 * scale, top + 105 * scale)
+      context.lineTo(x - 5 * scale, top + 91 * scale)
+
+      context.quadraticCurveTo(
+        x,
+        top + 82 * scale,
+        x + 5 * scale,
+        top + 91 * scale,
+      )
+
+      context.lineTo(x + 5 * scale, top + 105 * scale)
+      context.stroke()
+
+      context.beginPath()
+      context.moveTo(x, top + 91 * scale)
+      context.lineTo(x, top + 103 * scale)
+      context.stroke()
+    }
+
+    drawWindow(left + 40 * scale)
+    drawWindow(left + 140 * scale)
+
+    // =================================
+    // 6. MAIN GATE
+    // =================================
+
+    const gateLeft = left + 57 * scale
+    const gateRight = left + 113 * scale
+    const gateTop = top + 112 * scale
+
+    context.beginPath()
+
+    context.moveTo(gateLeft, groundY)
+    context.lineTo(gateLeft, gateTop + 17 * scale)
+
+    context.quadraticCurveTo(
+      gateLeft,
+      gateTop - 3 * scale,
+      left + 85 * scale,
+      gateTop - 3 * scale,
+    )
+
+    context.quadraticCurveTo(
+      gateRight,
+      gateTop - 3 * scale,
+      gateRight,
+      gateTop + 17 * scale,
+    )
+
+    context.lineTo(gateRight, groundY)
+
+    context.closePath()
+
+    context.fillStyle = '#dfceb0'
+    context.fill()
+    context.stroke()
+
+    // Wooden gate middle line
+    context.lineWidth = 1.6 * scale
+
+    context.beginPath()
+    context.moveTo(left + 85 * scale, gateTop + 17 * scale)
+    context.lineTo(left + 85 * scale, groundY)
+
+    context.moveTo(gateLeft + 7 * scale, groundY - 20 * scale)
+    context.lineTo(gateRight - 7 * scale, groundY - 20 * scale)
+
+    context.stroke()
+
+    // Gate handle
     context.fillStyle = '#28688a'
     context.beginPath()
-    context.arc(left + 78 * scale, top + 69 * scale, 2.4 * scale, 0, Math.PI * 2)
-    context.fill()
-
-    const barWidth = 116 * scale
-    const barHeight = 8 * scale
-    const barX = left + (baseWidth - barWidth) / 2
-    const barY = top - 45 * scale
-    context.fillStyle = '#d7c9b5'
-    context.fillRect(barX, barY, barWidth, barHeight)
-    context.fillStyle =
-      health / maxHealth > 0.35 ? '#28688a' : '#b44832'
-    context.fillRect(
-      barX,
-      barY,
-      barWidth * Math.max(0, health / maxHealth),
-      barHeight,
-    )
-    context.strokeStyle = '#25221f'
-    context.lineWidth = Math.max(1, 1.5 * scale)
-    context.strokeRect(barX, barY, barWidth, barHeight)
-
-    context.strokeStyle = '#b44832'
-    context.lineWidth = Math.max(1, 1.5 * scale)
-    context.beginPath()
-    context.moveTo(left + 78 * scale, top)
-    context.lineTo(left + 78 * scale, top - 28 * scale)
-    context.quadraticCurveTo(
-      left + 92 * scale,
-      top - 24 * scale,
-      left + 104 * scale,
-      top - 31 * scale,
-    )
-    context.lineTo(left + 78 * scale, top - 20 * scale)
-    context.closePath()
-    context.fillStyle = '#d86a45'
-    context.fill()
-    context.stroke()
-
-    const smokePhase = (this.animationTime * 0.55) % 1
-    context.globalAlpha = 0.28 * (1 - smokePhase)
-    context.fillStyle = '#6e665b'
-    context.beginPath()
     context.arc(
-      left + 124 * scale,
-      top - 18 * scale - smokePhase * 26 * scale,
-      (4 + smokePhase * 5) * scale,
+      left + 103 * scale,
+      top + 153 * scale,
+      2.5 * scale,
       0,
       Math.PI * 2,
     )
     context.fill()
 
+    // =================================
+    // 7. KINGDOM FLAG
+    // =================================
+
+    const flagX = left + 85 * scale
+    const flagY = top + 5 * scale
+
+    context.strokeStyle = '#25221f'
+    context.lineWidth = 1.5 * scale
+
+    context.beginPath()
+    context.moveTo(flagX, flagY)
+    context.lineTo(flagX, top - 30 * scale)
+    context.stroke()
+
+    context.beginPath()
+
+    context.moveTo(flagX, top - 30 * scale)
+
+    context.quadraticCurveTo(
+      flagX + 15 * scale,
+      top - 25 * scale,
+      flagX + 28 * scale,
+      top - 32 * scale,
+    )
+
+    context.lineTo(flagX + 27 * scale, top - 14 * scale)
+
+    context.quadraticCurveTo(
+      flagX + 14 * scale,
+      top - 18 * scale,
+      flagX,
+      top - 12 * scale,
+    )
+
+    context.closePath()
+
+    context.fillStyle = '#b44832'
+    context.fill()
+    context.stroke()
+
+    // =================================
+    // 8. DAMAGE DETAILS
+    // =================================
+
+    if (damaged) {
+      context.strokeStyle = '#8b5140'
+      context.lineWidth = 1.8 * scale
+
+      context.beginPath()
+
+      context.moveTo(left + 132 * scale, top + 76 * scale)
+      context.lineTo(left + 124 * scale, top + 91 * scale)
+      context.lineTo(left + 132 * scale, top + 100 * scale)
+      context.lineTo(left + 124 * scale, top + 113 * scale)
+
+      context.stroke()
+    }
+
+    if (critical) {
+      context.beginPath()
+
+      context.moveTo(left + 43 * scale, top + 119 * scale)
+      context.lineTo(left + 51 * scale, top + 130 * scale)
+      context.lineTo(left + 43 * scale, top + 144 * scale)
+
+      context.moveTo(left + 110 * scale, top + 126 * scale)
+      context.lineTo(left + 102 * scale, top + 140 * scale)
+
+      context.stroke()
+    }
+
+    // =================================
+    // 9. HEALTH BAR
+    // =================================
+
+    const barWidth = 125 * scale
+    const barHeight = 8 * scale
+    const barX = left + (baseWidth - barWidth) / 2
+    const barY = top - 48 * scale
+
+    context.fillStyle = '#d7c9b5'
+    context.fillRect(barX, barY, barWidth, barHeight)
+
+    context.fillStyle = hp > 0.35 ? '#28688a' : '#b44832'
+
+    context.fillRect(
+      barX,
+      barY,
+      barWidth * hp,
+      barHeight,
+    )
+
+    context.strokeStyle = '#25221f'
+    context.lineWidth = 1.5 * scale
+    context.strokeRect(barX, barY, barWidth, barHeight)
+
+    // =================================
+    // 10. DAMAGE SMOKE
+    // =================================
+
+    if (damaged) {
+      const smokePhase = (this.animationTime * 0.55) % 1
+
+      context.globalAlpha = (critical ? 0.4 : 0.2) * (1 - smokePhase)
+
+      context.fillStyle = '#71685a'
+
+      context.beginPath()
+
+      context.arc(
+        left + 145 * scale,
+        top + 35 * scale - smokePhase * 24 * scale,
+        (4 + smokePhase * 5) * scale,
+        0,
+        Math.PI * 2,
+      )
+
+      context.fill()
+
+      context.globalAlpha = 1
+    }
+
+    // =================================
+    // 11. HIT EFFECT
+    // =================================
+
     if (this.hitTimer > 0) {
       context.globalAlpha = this.hitTimer / 0.28
+
       context.strokeStyle = '#b44832'
-      context.lineWidth = 3 * scale
+      context.lineWidth = 2.5 * scale
+
       for (let index = 0; index < 5; index += 1) {
         const angle = (index / 5) * Math.PI * 2
+
         context.beginPath()
+
         context.moveTo(
-          left + 78 * scale + Math.cos(angle) * 18 * scale,
-          top + 80 * scale + Math.sin(angle) * 18 * scale,
+          left + 85 * scale + Math.cos(angle) * 20 * scale,
+          top + 100 * scale + Math.sin(angle) * 20 * scale,
         )
+
         context.lineTo(
-          left + 78 * scale + Math.cos(angle) * 34 * scale,
-          top + 80 * scale + Math.sin(angle) * 34 * scale,
+          left + 85 * scale + Math.cos(angle) * 34 * scale,
+          top + 100 * scale + Math.sin(angle) * 34 * scale,
         )
+
         context.stroke()
       }
     }

@@ -1,0 +1,411 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Paper Army - Soldier Preview</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 35px;
+  background: #faf7ed;
+  font-family: Arial, sans-serif;
+  color: #292721;
+}
+
+h2 {
+  text-align: center;
+  margin-bottom: 35px;
+}
+
+.army {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 25px;
+  max-width: 850px;
+  margin: auto;
+}
+
+.card {
+  background: #fffdf6;
+  border: 2px solid #e8e1d1;
+  border-radius: 12px;
+  padding: 15px 5px;
+  text-align: center;
+}
+
+.soldier {
+  position: relative;
+  width: 100px;
+  height: 155px;
+  margin: 0 auto;
+  color: #292721;
+}
+
+/* HEAD */
+.head {
+  position: absolute;
+  top: 3px;
+  left: 25px;
+  width: 43px;
+  height: 43px;
+  border: 6px solid currentColor;
+  border-radius: 50%;
+  background: #faf7ed;
+  z-index: 3;
+}
+
+.eye {
+  position: absolute;
+  top: 13px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #347b91;
+}
+
+.eye.left {
+  left: 5px;
+}
+
+.eye.right {
+  right: 5px;
+}
+
+/* BODY */
+.body {
+  position: absolute;
+  top: 46px;
+  left: 44px;
+  width: 7px;
+  height: 65px;
+  background: currentColor;
+  border-radius: 10px;
+  transform: rotate(7deg);
+  transform-origin: top;
+}
+
+/* ARMS */
+.arm {
+  position: absolute;
+  height: 7px;
+  background: currentColor;
+  border-radius: 10px;
+  transform-origin: left center;
+  z-index: 2;
+}
+
+.arm-left {
+  width: 43px;
+  top: 62px;
+  left: 45px;
+  transform: rotate(145deg);
+}
+
+.arm-right {
+  width: 43px;
+  top: 62px;
+  left: 45px;
+  transform: rotate(35deg);
+}
+
+/* LEGS */
+.leg {
+  position: absolute;
+  height: 8px;
+  background: currentColor;
+  border-radius: 10px;
+  transform-origin: left center;
+  top: 105px;
+  left: 45px;
+}
+
+.leg-left {
+  width: 49px;
+  transform: rotate(125deg);
+}
+
+.leg-right {
+  width: 49px;
+  transform: rotate(55deg);
+}
+
+/* WEAPONS */
+.weapon {
+  position: absolute;
+  z-index: 4;
+  background: #292721;
+  border-radius: 10px;
+}
+
+/* Sword */
+.sword {
+  width: 6px;
+  height: 45px;
+  top: 54px;
+  left: 83px;
+  transform: rotate(12deg);
+  background: #777;
+}
+
+/* Spear */
+.spear {
+  width: 5px;
+  height: 105px;
+  top: 20px;
+  left: 78px;
+  transform: rotate(12deg);
+  background: #8b5a2b;
+  border-radius: 5px;
+}
+
+.spear::before {
+  content: "";
+  position: absolute;
+  top: -9px;
+  left: -3px;
+  width: 10px;
+  height: 14px;
+  background: #777;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+/* Bow */
+.bow {
+  position: absolute;
+  top: 45px;
+  left: 77px;
+  width: 23px;
+  height: 48px;
+  border: 4px solid #8b5a2b;
+  border-left: none;
+  border-radius: 0 100% 100% 0;
+  z-index: 4;
+}
+
+.bow::after {
+  content: "";
+  position: absolute;
+  height: 45px;
+  width: 2px;
+  background: #555;
+  right: -1px;
+  top: -2px;
+  transform: rotate(-15deg);
+}
+
+/* Shield */
+.shield {
+  position: absolute;
+  top: 57px;
+  left: 5px;
+  width: 26px;
+  height: 37px;
+  background: #a77a45;
+  border: 4px solid #292721;
+  border-radius: 40% 40% 50% 50%;
+  z-index: 4;
+}
+
+/* Medic */
+.cross {
+  position: absolute;
+  top: 48px;
+  left: 77px;
+  color: #348b57;
+  font-size: 28px;
+  font-weight: bold;
+  z-index: 4;
+}
+
+/* Engineer Hammer */
+.hammer {
+  position: absolute;
+  top: 45px;
+  left: 82px;
+  width: 5px;
+  height: 45px;
+  background: #8b5a2b;
+  transform: rotate(15deg);
+  z-index: 4;
+}
+
+.hammer::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: -7px;
+  width: 19px;
+  height: 9px;
+  background: #777;
+  border-radius: 3px;
+}
+
+/* Ink Farmer Bucket */
+.bucket {
+  position: absolute;
+  top: 76px;
+  left: 76px;
+  width: 22px;
+  height: 19px;
+  border: 3px solid #292721;
+  background: #333;
+  border-radius: 2px 2px 7px 7px;
+  z-index: 4;
+}
+
+.bucket::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 1px;
+  width: 13px;
+  height: 6px;
+  border: 2px solid #292721;
+  border-radius: 50%;
+}
+
+.name {
+  font-weight: bold;
+  font-size: 14px;
+  margin-top: 8px;
+}
+</style>
+</head>
+
+<body>
+
+<h2>Paper Army - Soldier Collection</h2>
+
+<div class="army">
+
+  <!-- SWORDSMAN -->
+  <div class="card">
+    <div class="soldier">
+      <div class="head">
+        <span class="eye left"></span>
+        <span class="eye right"></span>
+      </div>
+      <div class="body"></div>
+      <div class="arm arm-left"></div>
+      <div class="arm arm-right"></div>
+      <div class="leg leg-left"></div>
+      <div class="leg leg-right"></div>
+      <div class="weapon sword"></div>
+    </div>
+    <div class="name">Swordsman</div>
+  </div>
+
+  <!-- ARCHER -->
+  <div class="card">
+    <div class="soldier">
+      <div class="head">
+        <span class="eye left"></span>
+        <span class="eye right"></span>
+      </div>
+      <div class="body"></div>
+      <div class="arm arm-left"></div>
+      <div class="arm arm-right"></div>
+      <div class="leg leg-left"></div>
+      <div class="leg leg-right"></div>
+      <div class="bow"></div>
+    </div>
+    <div class="name">Archer</div>
+  </div>
+
+  <!-- SPEARMAN -->
+  <div class="card">
+    <div class="soldier">
+      <div class="head">
+        <span class="eye left"></span>
+        <span class="eye right"></span>
+      </div>
+      <div class="body"></div>
+      <div class="arm arm-left"></div>
+      <div class="arm arm-right"></div>
+      <div class="leg leg-left"></div>
+      <div class="leg leg-right"></div>
+      <div class="weapon spear"></div>
+    </div>
+    <div class="name">Spearman</div>
+  </div>
+
+  <!-- SHIELD GUARD -->
+  <div class="card">
+    <div class="soldier">
+      <div class="head">
+        <span class="eye left"></span>
+        <span class="eye right"></span>
+      </div>
+      <div class="body"></div>
+      <div class="arm arm-left"></div>
+      <div class="arm arm-right"></div>
+      <div class="leg leg-left"></div>
+      <div class="leg leg-right"></div>
+      <div class="shield"></div>
+      <div class="weapon sword"></div>
+    </div>
+    <div class="name">Shield Guard</div>
+  </div>
+
+  <!-- MEDIC -->
+  <div class="card">
+    <div class="soldier">
+      <div class="head">
+        <span class="eye left"></span>
+        <span class="eye right"></span>
+      </div>
+      <div class="body"></div>
+      <div class="arm arm-left"></div>
+      <div class="arm arm-right"></div>
+      <div class="leg leg-left"></div>
+      <div class="leg leg-right"></div>
+      <div class="cross">+</div>
+    </div>
+    <div class="name">Medic</div>
+  </div>
+
+  <!-- ENGINEER -->
+  <div class="card">
+    <div class="soldier">
+      <div class="head">
+        <span class="eye left"></span>
+        <span class="eye right"></span>
+      </div>
+      <div class="body"></div>
+      <div class="arm arm-left"></div>
+      <div class="arm arm-right"></div>
+      <div class="leg leg-left"></div>
+      <div class="leg leg-right"></div>
+      <div class="hammer"></div>
+    </div>
+    <div class="name">Engineer</div>
+  </div>
+
+  <!-- INK FARMER -->
+  <div class="card">
+    <div class="soldier">
+      <div class="head">
+        <span class="eye left"></span>
+        <span class="eye right"></span>
+      </div>
+      <div class="body"></div>
+      <div class="arm arm-left"></div>
+      <div class="arm arm-right"></div>
+      <div class="leg leg-left"></div>
+      <div class="leg leg-right"></div>
+      <div class="bucket"></div>
+    </div>
+    <div class="name">Ink Farmer</div>
+  </div>
+
+</div>
+
+</body>
+</html>

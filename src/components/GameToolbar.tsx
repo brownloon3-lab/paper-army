@@ -17,15 +17,12 @@ type GameToolbarProps = {
     | 'paused'
   canUndo: boolean
   canClear: boolean
-  towerStatus: 'available' | 'purchased' | 'destroyed'
-  coins: number
   onToolChange: (tool: Tool) => void
   onUndo: () => void
   onClear: () => void
   onPauseToggle: () => void
   onMuteToggle: () => void
   onStartWar: () => void
-  onPurchaseTower: () => void
   onOpenArmy: () => void
 }
 
@@ -68,15 +65,12 @@ export function GameToolbar({
   warStatus,
   canUndo,
   canClear,
-  towerStatus,
-  coins,
   onToolChange,
   onUndo,
   onClear,
   onPauseToggle,
   onMuteToggle,
   onStartWar,
-  onPurchaseTower,
   onOpenArmy,
 }: GameToolbarProps) {
   return (
@@ -89,20 +83,6 @@ export function GameToolbar({
           icon="✎"
           active={tool === 'pencil'}
           onClick={() => onToolChange('pencil')}
-        />
-
-        <ToolButton
-          label={
-            towerStatus !== 'purchased'
-              ? 'Tower · 200'
-              : 'Tower · Ready'
-          }
-          icon="⌂"
-          active={towerStatus === 'purchased'}
-          disabled={
-            towerStatus === 'purchased' || coins < 200
-          }
-          onClick={onPurchaseTower}
         />
 
         <ToolButton

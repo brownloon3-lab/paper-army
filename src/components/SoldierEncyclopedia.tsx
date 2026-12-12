@@ -11,12 +11,12 @@ type SoldierEncyclopediaProps = {
 type StatKey = 'attack' | 'health' | 'defense' | 'speed' | 'range' | 'support'
 
 const STAT_META: Record<StatKey, { label: string; color: string }> = {
-  attack: { label: 'Attack', color: '#000000' },
-  health: { label: 'Health', color: '#000000' },
-  defense: { label: 'Defense', color: '#000000' },
-  speed: { label: 'Speed', color: '#000000' },
-  range: { label: 'Range', color: '#000000' },
-  support: { label: 'Support', color: '#000000' },
+  attack: { label: 'Attack', color: '#cf4d45' },
+  health: { label: 'Health', color: '#4e9b63' },
+  defense: { label: 'Defense', color: '#4b78b5' },
+  speed: { label: 'Speed', color: '#d2a72f' },
+  range: { label: 'Range', color: '#8a62b5' },
+  support: { label: 'Support', color: '#3dabb1' },
 }
 
 const SUPPORT: Record<SoldierType, number> = {
@@ -112,22 +112,17 @@ function SoldierProfile({ type }: { type: SoldierType }) {
   }, [type])
 
   return (
-  <div className="soldier-profile">
- 
-<img
-  src={`/army/${type}.jpg`}
-  className="soldier-profile-image"
-  alt={`${type} illustration`}
-  style={{
-    width: '50px',
-    height: '50px',
-    borderRadius: '100px',
-    border: '1px solid #ccc',
-    objectFit: 'contain',
-  }}
-/>
-  </div>
-)
+    <div className="soldier-profile">
+      <canvas
+        ref={canvasRef}
+        className="soldier-profile-image"
+        width={180}
+        height={180}
+        role="img"
+        aria-label={`${type.replace('-', ' ')} soldier`}
+      />
+    </div>
+  )
 }
 
 export function SoldierEncyclopedia({ onBack }: SoldierEncyclopediaProps) {
@@ -165,7 +160,7 @@ export function SoldierEncyclopedia({ onBack }: SoldierEncyclopediaProps) {
                 <SoldierProfile type={option.type} />
                 <span className="encyclopedia-card-copy">
                   <strong>{option.name}</strong>
-                  <span>{config.description}</span>
+                  <span>{SOLDIER_CONFIG[option.type].description}</span>
                 </span>
                 <span className="encyclopedia-symbol">{option.gesture}</span>
                 <span className="encyclopedia-cost">
