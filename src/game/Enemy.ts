@@ -204,16 +204,46 @@ export class Enemy {
 
   draw(context: CanvasRenderingContext2D, size: BattlefieldSize): void {
     const scale = Math.min(size.width / 900, size.height / 560)
-    const radius = this.radius * scale * (this.type === 'boss' ? 2.1 : 1)
-    const walk = this.state === 'walking'
-      ? Math.sin(this.animationTime * 9) * radius * 0.12
-      : 0
+    const radius = 17 * scale
+    const swing =
+      this.state === 'walking' ? Math.sin(this.animationTime * 9) : 0
+    const walk = swing * radius * 0.12
     const strike = this.state === 'attacking'
       ? Math.sin(Math.min(1, this.animationTime / 0.28) * Math.PI) * radius
       : 0
+    const heavyScale =
+      this.type === 'boss'
+        ? 2.1
+        : this.type === 'clubman' || this.type === 'armored'
+          ? 1.25
+          : 1
+    const outline = '#4a2020'
+    let tunic = '#a3392f'
+    if (this.type === 'archer' || this.type === 'knife-fighter') {
+      tunic = '#73374f'
+    } else if (this.type === 'armored' || this.type === 'elite') {
+      tunic = '#6f3030'
+    } else if (this.type === 'boss') {
+      tunic = '#52253d'
+    }
+
     context.save()
     context.translate(this.x, this.y)
+    context.fillStyle = 'rgba(0, 0, 0, 0.15)'
+    context.beginPath()
+    context.ellipse(
+      0,
+      radius * 1.95,
+      radius * 0.9,
+      radius * 0.22,
+      0,
+      0,
+      Math.PI * 2,
+    )
+    context.fill()
+
     context.scale(this.facingX, 1)
+    context.scale(heavyScale, heavyScale)
     if (this.type === 'boss') {
       context.scale(
         0.55 + this.entranceProgress * 0.45,
@@ -223,47 +253,163 @@ export class Enemy {
     context.globalAlpha = this.state === 'defeated'
       ? Math.max(0, 1 - this.defeatTimer / 0.45)
       : 1
-    context.strokeStyle = '#25221f'
-    context.fillStyle = '#ead8c2'
-    context.lineWidth = Math.max(2, 3 * scale)
+    context.strokeStyle = outline
+    context.fillStyle = tunic
+    context.lineWidth = Math.max(1.5, 2 * scale)
     context.lineCap = 'round'
     context.lineJoin = 'round'
 
+    if (this.type === 'boss' || this.type === 'elite') {
+      context.fillStyle = this.type === 'boss' ? '#3d1d30' : '#57252a'
+      context.beginPath()
+      context.moveTo(-radius * 0.12, radius * 0.12)
+      context.lineTo(-radius * 0.95 - walk * 0.6, radius * 1.35)
+      context.lineTo(-radius * 0.08, radius * 1.08)
+      context.closePath()
+      context.fill()
+      context.stroke()
+    }
+
+    // Back arm
     context.beginPath()
-    context.arc(0, -radius * 1.15, radius * 0.72, 0, Math.PI * 2)
-    context.fill()
-    context.stroke()
-    context.beginPath()
-    context.moveTo(0, -radius * 0.45)
-    context.lineTo(0, radius * 0.78)
-    context.moveTo(0, -radius * 0.1)
-    context.lineTo(-radius * 0.9, radius * 0.35)
-    context.moveTo(0, -radius * 0.1)
-    context.lineTo(radius * 0.82 + strike, radius * 0.42)
-    context.moveTo(0, radius * 0.78)
-    context.lineTo(-radius * 0.7 + walk, radius * 1.55)
-    context.moveTo(0, radius * 0.78)
-    context.lineTo(radius * 0.72 - walk, radius * 1.55)
+    context.moveTo(-radius * 0.3, radius * 0.35)
+    context.lineTo(-radius * 0.45 - walk, radius * 1.0)
     context.stroke()
 
-    this.drawWeapon(context, radius, strike)
-
-    context.fillStyle = '#b44832'
+    // Legs
     context.beginPath()
-    context.arc(-radius * 0.28, -radius * 1.25, 2 * scale, 0, Math.PI * 2)
-    context.arc(radius * 0.28, -radius * 1.25, 2 * scale, 0, Math.PI * 2)
+    context.moveTo(-radius * 0.2, radius * 1.05)
+    context.lineTo(-radius * 0.25 + walk * 1.5, radius * 1.9)
+    context.moveTo(radius * 0.2, radius * 1.05)
+    context.lineTo(radius * 0.25 - walk * 1.5, radius * 1.9)
+    context.stroke()
+
+    // Tunic
+    context.fillStyle = tunic
+    context.beginPath()
+    context.moveTo(-radius * 0.4, radius * 0.15)
+    context.lineTo(radius * 0.4, radius * 0.15)
+    context.lineTo(radius * 0.5, radius * 1.1)
+    context.lineTo(-radius * 0.5, radius * 1.1)
+    context.closePath()
     context.fill()
+    context.stroke()
+
+    context.fillStyle = this.type === 'boss' ? '#c28e49' : '#725238'
+    context.fillRect(-radius * 0.5, radius * 0.72, radius, radius * 0.12)
+    if (this.type === 'armored' || this.type === 'elite' || this.type === 'boss') {
+      context.fillStyle = this.type === 'boss' ? '#8a6c76' : '#87929d'
+      context.beginPath()
+      context.moveTo(-radius * 0.34, radius * 0.27)
+      context.lineTo(radius * 0.34, radius * 0.27)
+      context.lineTo(radius * 0.28, radius * 0.68)
+      context.lineTo(0, radius * 0.83)
+      context.lineTo(-radius * 0.28, radius * 0.68)
+      context.closePath()
+      context.fill()
+      context.stroke()
+    }
+
+    // Head
+    context.fillStyle = '#d7ad87'
+    context.beginPath()
+    context.arc(0, -radius * 0.75, radius * 0.95, 0, Math.PI * 2)
+    context.fill()
+    context.stroke()
+
+    if (this.type === 'archer') {
+      // Hooded silhouette for ranged enemies.
+      context.fillStyle = '#47253f'
+      context.beginPath()
+      context.moveTo(-radius * 0.98, -radius * 0.42)
+      context.quadraticCurveTo(-radius * 0.9, -radius * 1.85, 0, -radius * 1.78)
+      context.quadraticCurveTo(radius * 0.98, -radius * 1.85, radius * 0.98, -radius * 0.42)
+      context.lineTo(radius * 0.48, -radius * 0.56)
+      context.lineTo(0, -radius * 0.4)
+      context.lineTo(-radius * 0.48, -radius * 0.56)
+      context.closePath()
+      context.fill()
+      context.stroke()
+    } else {
+      context.fillStyle = this.type === 'boss' ? '#644554' : '#707985'
+      context.beginPath()
+      context.arc(0, -radius * 0.85, radius * 0.98, Math.PI, Math.PI * 2)
+      context.closePath()
+      context.fill()
+      context.stroke()
+      context.beginPath()
+      context.moveTo(-radius * 0.92, -radius * 0.78)
+      context.lineTo(radius * 0.92, -radius * 0.78)
+      context.stroke()
+
+      if (
+        this.type === 'swordsman' ||
+        this.type === 'knife-fighter' ||
+        this.type === 'fast-raider' ||
+        this.type === 'boss'
+      ) {
+        context.fillStyle = '#b44832'
+        context.beginPath()
+        context.moveTo(-radius * 0.76, -radius * 1.26)
+        context.lineTo(-radius * 1.2, -radius * 1.68)
+        context.lineTo(-radius * 0.46, -radius * 1.56)
+        context.closePath()
+        context.moveTo(radius * 0.76, -radius * 1.26)
+        context.lineTo(radius * 1.2, -radius * 1.68)
+        context.lineTo(radius * 0.46, -radius * 1.56)
+        context.closePath()
+        context.fill()
+        context.stroke()
+      } else if (this.type === 'elite') {
+        context.fillStyle = '#b44832'
+        context.beginPath()
+        context.moveTo(-radius * 0.12, -radius * 1.8)
+        context.lineTo(radius * 0.62, -radius * 1.62)
+        context.lineTo(radius * 0.1, -radius * 1.44)
+        context.closePath()
+        context.fill()
+        context.stroke()
+      }
+    }
+
+    // Face and hostile scar.
+    context.fillStyle = outline
+    context.beginPath()
+    context.arc(radius * 0.25, -radius * 0.7, radius * 0.1, 0, Math.PI * 2)
+    context.arc(radius * 0.6, -radius * 0.7, radius * 0.1, 0, Math.PI * 2)
+    context.fill()
+    if (this.type === 'elite' || this.type === 'boss') {
+      context.strokeStyle = '#9b3b39'
+      context.lineWidth = Math.max(1.5, scale * 1.5)
+      context.beginPath()
+      context.moveTo(radius * 0.72, -radius * 0.45)
+      context.lineTo(radius * 0.4, -radius * 0.16)
+      context.stroke()
+    }
+
+    // Front arm
+    context.strokeStyle = outline
+    context.lineWidth = Math.max(1.5, 2 * scale)
+    context.beginPath()
+    context.moveTo(radius * 0.3, radius * 0.35)
+    context.lineTo(radius * 0.5 + walk + strike * 0.35, radius * 1.0)
+    context.stroke()
+
+    this.drawWeapon(context, radius, walk + strike * 0.55)
 
     const barWidth = radius * 2.2
     context.fillStyle = '#d7c9b5'
-    context.fillRect(-barWidth / 2, -radius * 2.3, barWidth, 5 * scale)
+    context.fillRect(-barWidth / 2, -radius * 2.25, barWidth, 5 * scale)
     context.fillStyle = '#b44832'
     context.fillRect(
       -barWidth / 2,
-      -radius * 2.3,
+      -radius * 2.25,
       barWidth * (this.health / this.stats.health),
       5 * scale,
     )
+    context.strokeStyle = outline
+    context.lineWidth = Math.max(1, scale)
+    context.strokeRect(-barWidth / 2, -radius * 2.25, barWidth, 5 * scale)
     context.restore()
   }
 
@@ -272,50 +418,89 @@ export class Enemy {
     radius: number,
     strike: number,
   ): void {
-    const handX = radius * 0.82 + strike
-    const handY = radius * 0.42
-
+    const handX = radius * 0.5 + strike
+    const handY = radius * 0.95
     context.save()
-    context.lineWidth = Math.max(2, radius * 0.12)
-    context.beginPath()
+    context.lineWidth = Math.max(1.5, 2 * (radius / 17))
+    context.lineCap = 'round'
+    context.lineJoin = 'round'
 
-    if (this.type === 'boss') {
-      context.moveTo(handX, handY)
-      context.lineTo(handX - radius * 0.25, handY - radius * 1.7)
-      context.lineWidth = Math.max(5, radius * 0.24)
-      context.moveTo(handX - radius * 0.45, handY - radius * 1.25)
-      context.lineTo(handX + radius * 0.2, handY - radius * 1.25)
-    } else if (this.type === 'swordsman' || this.type === 'elite') {
-      context.moveTo(handX, handY)
-      context.lineTo(handX - radius * 0.15, handY - radius * 1.15)
-      context.moveTo(handX - radius * 0.28, handY - radius * 0.3)
-      context.lineTo(handX + radius * 0.05, handY - radius * 0.28)
-    } else if (this.type === 'clubman') {
-      context.moveTo(handX, handY)
-      context.lineTo(handX - radius * 0.2, handY - radius * 1.25)
-      context.lineWidth = Math.max(4, radius * 0.25)
-    } else if (this.type === 'archer') {
-      context.moveTo(handX, handY - radius * 0.85)
+    if (this.type === 'archer') {
+      context.strokeStyle = '#725238'
+      context.beginPath()
+      context.moveTo(handX + radius * 0.12, radius * 0.2)
       context.quadraticCurveTo(
-        handX + radius * 0.85,
-        handY,
-        handX,
-        handY + radius * 0.85,
+        handX + radius * 1.05,
+        radius * 0.65,
+        handX + radius * 0.12,
+        radius * 1.2,
       )
-      context.moveTo(handX, handY - radius * 0.85)
-      context.lineTo(handX, handY + radius * 0.85)
+      context.stroke()
+      context.strokeStyle = '#d8e2ed'
+      context.beginPath()
+      context.moveTo(handX + radius * 0.12, radius * 0.2)
+      context.lineTo(handX + radius * 0.12, radius * 1.2)
+      context.stroke()
     } else if (this.type === 'spearman' || this.type === 'armored') {
+      context.strokeStyle = '#725238'
+      context.lineWidth = Math.max(2, radius * 0.1)
+      context.beginPath()
       context.moveTo(handX, handY)
-      context.lineTo(handX - radius * 0.25, handY - radius * 2.15)
-      context.moveTo(handX - radius * 0.25, handY - radius * 2.15)
-      context.lineTo(handX - radius * 0.38, handY - radius * 2.45)
+      context.lineTo(handX + radius * 0.62, -radius * 1.45)
+      context.stroke()
+      context.fillStyle = '#9aa5b1'
+      context.beginPath()
+      context.moveTo(handX + radius * 0.62, -radius * 1.72)
+      context.lineTo(handX + radius * 0.43, -radius * 1.35)
+      context.lineTo(handX + radius * 0.79, -radius * 1.38)
+      context.closePath()
+      context.fill()
+      context.strokeStyle = '#4a2020'
+      context.stroke()
+    } else if (this.type === 'clubman' || this.type === 'boss') {
+      context.strokeStyle = '#725238'
+      context.lineWidth = Math.max(3, radius * (this.type === 'boss' ? 0.2 : 0.15))
+      context.beginPath()
+      context.moveTo(handX, handY)
+      context.lineTo(handX + radius * 0.5, -radius * 0.9)
+      context.stroke()
+      context.fillStyle = this.type === 'boss' ? '#9aa5b1' : '#75513a'
+      context.beginPath()
+      context.moveTo(handX + radius * 0.22, -radius * 1.25)
+      context.lineTo(handX + radius * 0.85, -radius * 1.42)
+      context.lineTo(handX + radius * 1.12, -radius * 0.9)
+      context.lineTo(handX + radius * 0.42, -radius * 0.7)
+      context.closePath()
+      context.fill()
+      context.strokeStyle = '#4a2020'
+      context.stroke()
+    } else if (this.type === 'knife-fighter' || this.type === 'fast-raider') {
+      context.fillStyle = '#c9d1d9'
+      context.beginPath()
+      context.moveTo(handX, handY)
+      context.lineTo(handX + radius * 0.82, handY - radius * 0.56)
+      context.lineTo(handX + radius * 0.36, handY + radius * 0.12)
+      context.closePath()
+      context.fill()
+      context.strokeStyle = '#4a2020'
+      context.stroke()
     } else {
+      context.fillStyle = '#c9d1d9'
+      context.beginPath()
       context.moveTo(handX, handY)
-      context.lineTo(handX - radius * 0.15, handY - radius * 0.55)
-      context.lineTo(handX + radius * 0.12, handY - radius * 0.7)
+      context.lineTo(handX + radius * 1.12, handY - radius * 0.82)
+      context.lineTo(handX + radius * 0.48, handY + radius * 0.15)
+      context.closePath()
+      context.fill()
+      context.strokeStyle = '#4a2020'
+      context.stroke()
+      context.strokeStyle = '#725238'
+      context.beginPath()
+      context.moveTo(handX - radius * 0.16, handY + radius * 0.16)
+      context.lineTo(handX + radius * 0.25, handY - radius * 0.24)
+      context.stroke()
     }
 
-    context.stroke()
     context.restore()
   }
 }

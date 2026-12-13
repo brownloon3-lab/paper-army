@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { SOLDIER_OPTIONS } from '../game/soldierCatalog'
 import { SOLDIER_CONFIG } from '../game/soldierConfig'
-import { Soldier } from '../game/Soldier'
 import type { SoldierType } from '../game/types'
+import { SoldierIllustration } from './SoldierIllustration'
 
 type SoldierEncyclopediaProps = {
   onBack: () => void
@@ -97,29 +97,11 @@ function getStats(type: SoldierType): Record<StatKey, number> {
 }
 
 function SoldierProfile({ type }: { type: SoldierType }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const context = canvas.getContext('2d')
-    if (!context) return
-
-    const soldier = new Soldier(type, 90, 112)
-    soldier.spawnProgress = 1
-    context.clearRect(0, 0, canvas.width, canvas.height)
-    soldier.draw(context, { width: 180, height: 180 })
-  }, [type])
-
   return (
     <div className="soldier-profile">
-      <canvas
-        ref={canvasRef}
-        className="soldier-profile-image"
-        width={180}
-        height={180}
-        role="img"
-        aria-label={`${type.replace('-', ' ')} soldier`}
+      <SoldierIllustration
+        className="soldier-preview encyclopedia-profile-canvas"
+        type={type}
       />
     </div>
   )
@@ -140,10 +122,10 @@ export function SoldierEncyclopedia({ onBack }: SoldierEncyclopediaProps) {
       <header className="encyclopedia-header">
         <button type="button" onClick={onBack}>← Back</button>
         <div>
-          <span>Paper Army Archive</span>
+          <span>Draw to Defnese Archive</span>
           <h1>Soldier Encyclopedia</h1>
         </div>
-        <strong>Army Desk Roster</strong>
+        <strong>Core Soldier Types</strong>
       </header>
 
       <div className="encyclopedia-layout">

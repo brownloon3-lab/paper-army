@@ -1,6 +1,6 @@
 import type { BattlefieldSize } from './types'
 
-export const CAMP_BOUNDARY_X_RATIO = 0.335
+export const CAMP_BOUNDARY_X_RATIO = 0.33
 
 type Waypoint = {
   x: number
@@ -16,7 +16,7 @@ type CampBehavior =
 
 type CampNPC = {
   index: number
-  role: 'civilian' | 'guard'
+  role: 'civilian' | 'guard' | 'king'
   x: number
   y: number
   speed: number
@@ -81,6 +81,7 @@ export class CampEnvironment {
     makeNPC(4, 'guard', 23, false, 4.5),
     makeNPC(5, 'guard', 26, false, 5.7),
     makeNPC(6, 'guard', 21, false, 6.8),
+    makeNPC(7, 'king', 18, true, 7.9),
   ]
 
   private elapsed = 0
@@ -257,7 +258,20 @@ export class CampEnvironment {
     }
   }
 
-  private getPatrolRoute(index: number, layout: CampLayout): Waypoint[] {
+private getPatrolRoute(index: number, layout: CampLayout): Waypoint[] {
+    if (this.people[index]?.role === 'king') {
+      const topY = Math.max(55 * layout.scale, layout.castleTop - 25 * layout.scale)
+      const bottomY = layout.groundY + 45 * layout.scale
+      const leftX = layout.castleLeft + 25 * layout.scale
+      const rightX = layout.wallX - 95 * layout.scale
+      return [
+        this.toCampPoint(layout, leftX, topY),
+        this.toCampPoint(layout, rightX, topY),
+        this.toCampPoint(layout, rightX, bottomY),
+        this.toCampPoint(layout, leftX, bottomY),
+      ]
+    }
+
     const upperY = 50 * layout.scale
     const lowerY = Math.min(
       layout.height - 28 * layout.scale,
@@ -587,61 +601,153 @@ export class CampEnvironment {
     y: number,
     scale: number,
   ): void {
-    const radius = 17 * scale
-    const walk = person.walking
-      ? Math.sin(person.phase * 9) * radius * 0.12
-      : 0
+    const r = 17 * scale
+    const swing = person.walking ? Math.sin(person.phase * 9) : 0
+    const walk = swing * r * 0.12
+    const outline = '#493c2e'
+    const lineW = Math.max(1.5, 2 * scale)
+
+    const tunicColors = ['#6f8fa8', '#a8794f', '#7d9b6b', '#b0856a']
+    const tunic =
+      person.role === 'king'
+        ? '#6b3fa0'
+        : person.role === 'guard'
+          ? '#6c7a89'
+          : tunicColors[person.index % tunicColors.length]!
+    const skin = '#f0cfa8'
+
+    // Ground shadow (not mirrored, drawn before the flip)
     context.save()
     context.translate(x, y)
+    context.fillStyle = 'rgba(0, 0, 0, 0.15)'
+    context.beginPath()
+    context.ellipse(0, r * 1.95, r * 0.9, r * 0.22, 0, 0, Math.PI * 2)
+    context.fill()
+
     context.scale(person.facing, 1)
-    context.strokeStyle = '#25221f'
-    context.fillStyle = '#e8edf0'
-    context.lineWidth = Math.max(2, 3 * scale)
-    context.lineCap = 'round'
     context.lineJoin = 'round'
-    context.beginPath()
-    context.arc(0, -radius * 1.15, radius * 0.72, 0, Math.PI * 2)
-    context.fill()
-    context.stroke()
-    context.fillStyle = '#28688a'
-    context.beginPath()
-    context.arc(-radius * 0.28, -radius * 1.25, 2 * scale, 0, Math.PI * 2)
-    context.arc(radius * 0.28, -radius * 1.25, 2 * scale, 0, Math.PI * 2)
-    context.fill()
+    context.lineCap = 'round'
+    context.lineWidth = lineW
+    context.strokeStyle = outline
 
-    context.strokeStyle = '#25221f'
-    context.beginPath()
-    context.moveTo(0, -radius * 0.45)
-    context.lineTo(0, radius * 0.78)
-    context.moveTo(0, -radius * 0.1)
-    context.lineTo(-radius * 0.9, radius * 0.35)
-    context.moveTo(0, -radius * 0.1)
-    context.lineTo(radius * 0.82 + walk, radius * 0.42)
-    context.moveTo(0, radius * 0.78)
-    context.lineTo(-radius * 0.7 + walk, radius * 1.55)
-    context.moveTo(0, radius * 0.78)
-    context.lineTo(radius * 0.72 - walk, radius * 1.55)
-    context.stroke()
-
-    if (person.role === 'guard') {
-      context.strokeStyle = '#494138'
+    // Royal cape (behind body)
+    if (person.role === 'king') {
+      context.fillStyle = '#9e2a2b'
       context.beginPath()
-      context.moveTo(radius * 0.72, -radius * 1.1)
-      context.lineTo(radius * 0.72, radius * 1.45)
-      context.stroke()
-      context.fillStyle = '#b44832'
-      context.beginPath()
-      context.moveTo(radius * 0.72, -radius * 1.1)
-      context.lineTo(radius * 1.18, -radius * 0.9)
-      context.lineTo(radius * 0.72, -radius * 0.72)
+      context.moveTo(-r * 0.1, -r * 0.35)
+      context.lineTo(-r * 1.15 - walk * 0.6, r * 1.25)
+      context.lineTo(-r * 0.15, r * 1.1)
       context.closePath()
       context.fill()
-    } else if (person.carryingSupplies) {
-      context.fillStyle = '#b18b5f'
-      context.strokeStyle = '#493c2e'
-      context.fillRect(radius * 0.52, -radius * 0.08, radius * 0.75, radius * 0.72)
-      context.strokeRect(radius * 0.52, -radius * 0.08, radius * 0.75, radius * 0.72)
+      context.stroke()
     }
+
+    // Back arm
+    context.beginPath()
+    context.moveTo(-r * 0.3, r * 0.35)
+    context.lineTo(-r * 0.45 - walk, r * 1.0)
+    context.stroke()
+
+    // Legs
+    context.beginPath()
+    context.moveTo(-r * 0.2, r * 1.05)
+    context.lineTo(-r * 0.25 + walk * 1.5, r * 1.9)
+    context.moveTo(r * 0.2, r * 1.05)
+    context.lineTo(r * 0.25 - walk * 1.5, r * 1.9)
+    context.stroke()
+
+    // Torso
+    context.fillStyle = tunic
+    context.beginPath()
+    context.moveTo(-r * 0.4, r * 0.15)
+    context.lineTo(r * 0.4, r * 0.15)
+    context.lineTo(r * 0.5, r * 1.1)
+    context.lineTo(-r * 0.5, r * 1.1)
+    context.closePath()
+    context.fill()
+    context.stroke()
+
+    // King: gold belt
+    if (person.role === 'king') {
+      context.fillStyle = '#eab308'
+      context.fillRect(-r * 0.5, r * 0.65, r * 1.0, r * 0.14)
+    }
+
+    // Head
+    context.fillStyle = skin
+    context.beginPath()
+    context.arc(0, -r * 0.75, r * 0.95, 0, Math.PI * 2)
+    context.fill()
+    context.stroke()
+
+    // Guard helmet
+    if (person.role === 'guard') {
+      context.fillStyle = '#9aa5b1'
+      context.beginPath()
+      context.arc(0, -r * 0.85, r * 0.98, Math.PI, Math.PI * 2)
+      context.closePath()
+      context.fill()
+      context.stroke()
+    }
+
+    // Eyes (facing +x because the context is mirrored by facing)
+    context.fillStyle = outline
+    context.beginPath()
+    context.arc(r * 0.25, -r * 0.7, r * 0.1, 0, Math.PI * 2)
+    context.arc(r * 0.6, -r * 0.7, r * 0.1, 0, Math.PI * 2)
+    context.fill()
+
+    // Front arm
+    context.beginPath()
+    context.moveTo(r * 0.3, r * 0.35)
+    context.lineTo(r * 0.5 + walk, r * 1.0)
+    context.stroke()
+
+    if (person.role === 'king') {
+      // Gold crown
+      const crownY = -r * 1.72
+      context.fillStyle = '#eab308'
+      context.beginPath()
+      context.moveTo(-r * 0.55, crownY)
+      context.lineTo(-r * 0.65, crownY - r * 0.45)
+      context.lineTo(-r * 0.25, crownY - r * 0.2)
+      context.lineTo(0, crownY - r * 0.52)
+      context.lineTo(r * 0.25, crownY - r * 0.2)
+      context.lineTo(r * 0.65, crownY - r * 0.45)
+      context.lineTo(r * 0.55, crownY)
+      context.closePath()
+      context.fill()
+      context.stroke()
+    } else if (person.role === 'guard') {
+      // Spear held in front hand
+      const handX = r * 0.5 + walk
+      context.strokeStyle = '#6b4f2f'
+      context.beginPath()
+      context.moveTo(handX, r * 1.9)
+      context.lineTo(handX, -r * 2.3)
+      context.stroke()
+      context.fillStyle = '#c9d1d9'
+      context.strokeStyle = outline
+      context.beginPath()
+      context.moveTo(handX, -r * 2.8)
+      context.lineTo(handX - r * 0.2, -r * 2.3)
+      context.lineTo(handX + r * 0.2, -r * 2.3)
+      context.closePath()
+      context.fill()
+      context.stroke()
+    } else if (person.carryingSupplies) {
+      // Supply crate carried in front
+      const bx = r * 0.45
+      const by = r * 0.25
+      context.fillStyle = '#ad8c62'
+      context.fillRect(bx, by, r * 0.9, r * 0.8)
+      context.strokeRect(bx, by, r * 0.9, r * 0.8)
+      context.beginPath()
+      context.moveTo(bx, by + r * 0.4)
+      context.lineTo(bx + r * 0.9, by + r * 0.4)
+      context.stroke()
+    }
+
     context.restore()
   }
 }

@@ -1,7 +1,7 @@
-# Paper Army
+# Draw to Defnese
 
-A hand-drawn browser battlefield built with React, TypeScript, Vite, and the HTML
-Canvas API.
+A hand-drawn browser battlefield strategy game built with React, TypeScript,
+Vite, and the HTML Canvas API.
 
 ## Features
 

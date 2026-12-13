@@ -50,8 +50,8 @@ export class ArcherTower {
     const radius = 17 * scale
     const { x, y } = this.getPosition(size)
     return {
-      x: x + radius * 0.82,
-      y: y + platformTop - radius * 1.55 + radius * 0.42,
+      x: x + radius * 0.68,
+      y: y + platformTop - radius * 1.8 + radius * 0.7,
     }
   }
 
@@ -102,7 +102,7 @@ export class ArcherTower {
 
     const radius = 17 * scale
     const platformTop = -platformHeight * ARCHER_TOWER_VISUAL_SCALE / 2
-    const archerY = platformTop - radius * 1.55
+    const archerY = platformTop - radius * 1.8
     this.drawArcher(context, scale, archerY)
 
     if (this.alive) {
@@ -136,52 +136,108 @@ export class ArcherTower {
     const strike = this.alive
       ? Math.sin(Math.min(1, this.animationTime / 0.28) * Math.PI) * radius
       : 0
-    const handX = radius * 0.82 + strike
-    const handY = radius * 0.42
+    const handX = radius * 0.5 + strike * 0.35
+    const handY = radius * 0.95
+    const outline = '#493c2e'
 
     context.save()
     context.translate(0, y)
-    context.strokeStyle = '#25221f'
-    context.fillStyle = '#e8edf0'
-    context.lineWidth = Math.max(2, 3 * scale)
+    context.fillStyle = 'rgba(0, 0, 0, 0.15)'
+    context.beginPath()
+    context.ellipse(
+      0,
+      radius * 1.95,
+      radius * 0.9,
+      radius * 0.22,
+      0,
+      0,
+      Math.PI * 2,
+    )
+    context.fill()
+
+    context.strokeStyle = outline
+    context.fillStyle = '#4a78b5'
+    context.lineWidth = Math.max(1.5, 2 * scale)
     context.lineCap = 'round'
     context.lineJoin = 'round'
 
+    // Back arm and walking stance.
     context.beginPath()
-    context.arc(0, -radius * 1.15, radius * 0.72, 0, Math.PI * 2)
+    context.moveTo(-radius * 0.3, radius * 0.35)
+    context.lineTo(-radius * 0.45, radius * 1.0)
+    context.moveTo(-radius * 0.2, radius * 1.05)
+    context.lineTo(-radius * 0.25, radius * 1.9)
+    context.moveTo(radius * 0.2, radius * 1.05)
+    context.lineTo(radius * 0.25, radius * 1.9)
+    context.stroke()
+
+    // Tunic and belt.
+    context.beginPath()
+    context.moveTo(-radius * 0.4, radius * 0.15)
+    context.lineTo(radius * 0.4, radius * 0.15)
+    context.lineTo(radius * 0.5, radius * 1.1)
+    context.lineTo(-radius * 0.5, radius * 1.1)
+    context.closePath()
+    context.fill()
+    context.stroke()
+    context.fillStyle = '#725238'
+    context.fillRect(-radius * 0.5, radius * 0.72, radius, radius * 0.12)
+
+    // Face and steel helmet.
+    context.fillStyle = '#f0cfa8'
+    context.beginPath()
+    context.arc(0, -radius * 0.75, radius * 0.95, 0, Math.PI * 2)
+    context.fill()
+    context.stroke()
+    context.fillStyle = '#9aa5b1'
+    context.beginPath()
+    context.arc(0, -radius * 0.85, radius * 0.98, Math.PI, Math.PI * 2)
+    context.closePath()
     context.fill()
     context.stroke()
     context.beginPath()
-    context.moveTo(0, -radius * 0.45)
-    context.lineTo(0, radius * 0.78)
-    context.moveTo(0, -radius * 0.1)
-    context.lineTo(-radius * 0.9, radius * 0.35)
-    context.moveTo(0, -radius * 0.1)
-    context.lineTo(radius * 0.82 + strike, radius * 0.42)
-    context.moveTo(0, radius * 0.78)
-    context.lineTo(-radius * 0.7, radius * 1.55)
-    context.moveTo(0, radius * 0.78)
-    context.lineTo(radius * 0.72, radius * 1.55)
+    context.moveTo(-radius * 0.92, -radius * 0.78)
+    context.lineTo(radius * 0.92, -radius * 0.78)
+    context.stroke()
+    context.fillStyle = outline
+    context.beginPath()
+    context.arc(radius * 0.25, -radius * 0.7, radius * 0.1, 0, Math.PI * 2)
+    context.arc(radius * 0.6, -radius * 0.7, radius * 0.1, 0, Math.PI * 2)
+    context.fill()
+
+    // Front arm and bow.
+    context.strokeStyle = outline
+    context.beginPath()
+    context.moveTo(radius * 0.3, radius * 0.35)
+    context.lineTo(handX, handY)
     context.stroke()
 
-    context.lineWidth = Math.max(2, radius * 0.12)
+    context.strokeStyle = '#725238'
+    context.lineWidth = Math.max(1.5, 2 * scale)
     context.beginPath()
-    context.moveTo(handX, handY - radius * 0.85)
+    context.moveTo(handX + radius * 0.12, radius * 0.2)
     context.quadraticCurveTo(
-      handX + radius * 0.85,
-      handY,
-      handX,
-      handY + radius * 0.85,
+      handX + radius * 1.05,
+      radius * 0.65,
+      handX + radius * 0.12,
+      radius * 1.2,
     )
-    context.moveTo(handX, handY - radius * 0.85)
-    context.lineTo(handX, handY + radius * 0.85)
+    context.stroke()
+    context.strokeStyle = '#d8e2ed'
+    context.beginPath()
+    context.moveTo(handX + radius * 0.12, radius * 0.2)
+    context.lineTo(handX + radius * 0.12, radius * 1.2)
     context.stroke()
 
-    context.fillStyle = '#28688a'
-    context.beginPath()
-    context.arc(-radius * 0.28, -radius * 1.25, 2 * scale, 0, Math.PI * 2)
-    context.arc(radius * 0.28, -radius * 1.25, 2 * scale, 0, Math.PI * 2)
-    context.fill()
+    if (strike > radius * 0.8) {
+      context.strokeStyle = '#d8e2ed'
+      context.lineWidth = Math.max(1, scale)
+      context.beginPath()
+      context.moveTo(handX + radius * 0.12, radius * 0.7)
+      context.lineTo(handX + radius * 0.8, radius * 0.7)
+      context.stroke()
+    }
+
     context.restore()
   }
 }

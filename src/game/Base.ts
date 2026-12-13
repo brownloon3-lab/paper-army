@@ -353,7 +353,7 @@ export class Base {
 
     context.closePath()
 
-    context.fillStyle = '#b44832'
+    context.fillStyle = '#2c73dd'
     context.fill()
     context.stroke()
 

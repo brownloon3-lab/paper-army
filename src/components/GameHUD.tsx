@@ -43,10 +43,10 @@ export function GameHUD({
     <header className="game-hud" aria-label="Battlefield status">
       <div className="brand">
         <span className="brand-mark" aria-hidden="true">
-          PA
+          DTD
         </span>
         <span>
-          <strong>Paper Army</strong>
+          <strong>Draw to Defnese</strong>
           <small>Battlefield No. 1</small>
         </span>
       </div>

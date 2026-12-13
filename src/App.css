@@ -249,15 +249,6 @@
   min-width: 0;
 }
 
-.soldier-profile-image {
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  object-fit: contain;
-  border: 1px solid #ccc;
-  display: block;
-}
-
 .encyclopedia-card-copy {
   grid-area: copy;
   min-width: 0;
@@ -311,11 +302,6 @@
   align-items: center;
   gap: 16px;
   min-width: 0;
-}
-
-.encyclopedia-hero .soldier-profile-image {
-  width: 90px;
-  height: 90px;
 }
 
 .encyclopedia-hero h2 {
@@ -439,11 +425,6 @@
     gap: 7px;
   }
 
-  .encyclopedia-card .soldier-profile-image {
-    width: 38px;
-    height: 38px;
-  }
-
   .encyclopedia-card-copy strong {
     font-size: 12px;
   }
@@ -472,11 +453,6 @@
 
   .encyclopedia-hero {
     gap: 12px;
-  }
-
-  .encyclopedia-hero .soldier-profile-image {
-    width: 65px;
-    height: 65px;
   }
 
   .encyclopedia-hero h2 {
@@ -517,10 +493,6 @@
       "stats stats stats";
   }
 
-  .encyclopedia-card .soldier-profile-image {
-    width: 44px;
-    height: 44px;
-  }
 }
 
 
@@ -1735,6 +1707,79 @@
   }
 }
 
+.loading-screen {
+  display: grid;
+  place-items: center;
+  padding:
+    max(20px, env(safe-area-inset-top, 0px))
+    max(20px, env(safe-area-inset-right, 0px))
+    max(20px, env(safe-area-inset-bottom, 0px))
+    max(20px, env(safe-area-inset-left, 0px));
+  overflow: hidden;
+  background: #e8dfce;
+}
+
+.loading-artwork {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.loading-content {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: min(560px, 100%);
+  margin-top: auto;
+  padding: clamp(18px, 3vw, 28px);
+  border: 1px solid rgb(62 51 39 / 28%);
+  border-radius: 12px;
+  background: rgb(248 243 232 / 91%);
+  box-shadow: 0 12px 36px rgb(52 42 31 / 22%);
+  backdrop-filter: blur(5px);
+}
+
+.loading-content h1 {
+  margin: 0;
+  color: #25221f;
+  font-size: clamp(28px, 6vw, 54px);
+  letter-spacing: 0.045em;
+  line-height: 1.05;
+}
+
+.loading-content p {
+  color: #776d61;
+}
+
+.loading-content .loading-progress {
+  width: min(320px, 78vw);
+}
+
+.loading-content .loading-retry {
+  min-height: 44px;
+}
+
+@media (max-width: 600px) {
+  .loading-screen {
+    padding: 16px;
+  }
+
+  .loading-artwork {
+    object-fit: cover;
+    object-position: center;
+  }
+
+  .loading-content {
+    width: 100%;
+    padding: 18px 14px;
+  }
+}
+
 .encyclopedia-page {
   min-height: 100svh;
   padding: clamp(14px, 3vw, 36px);
@@ -1847,6 +1892,10 @@
   width: 58px;
   height: 58px;
   image-rendering: auto;
+  display: block;
+  border: 1px solid #ccc;
+  border-radius: 50%;
+  background: #eee4d3;
 }
 
 .encyclopedia-hero .encyclopedia-profile-canvas {
