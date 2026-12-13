@@ -18,6 +18,10 @@ export class Soldier {
   spawnProgress = 0
   supportTimer = 0
   supportPulse = 0
+  engineerBoostTimer = 0
+  healingPulse = 0
+  medicTarget: Soldier | null = null
+  healingTimer = 0
   productionPulse = 0
   x: number
   y: number
@@ -41,6 +45,12 @@ export class Soldier {
     this.spawnProgress = Math.min(1, this.spawnProgress + deltaSeconds * 4)
     this.productionPulse = Math.max(0, this.productionPulse - deltaSeconds)
     this.supportPulse = Math.max(0, this.supportPulse - deltaSeconds)
+    this.engineerBoostTimer = Math.max(
+      0,
+      this.engineerBoostTimer - deltaSeconds,
+    )
+    this.healingPulse = Math.max(0, this.healingPulse - deltaSeconds)
+    this.healingTimer = Math.max(0, this.healingTimer - deltaSeconds)
     if (this.state === 'attacking' && this.animationTime > 0.28) {
       this.state = 'walking'
     }
@@ -97,6 +107,16 @@ moveToward(x: number, y: number, deltaSeconds: number): void {
   heal(amount: number): void {
     if (!this.alive) return
     this.health = Math.min(this.stats.health, this.health + amount)
+    this.healingPulse = 0.42
+  }
+
+  boost(duration = 2.5): void {
+    this.engineerBoostTimer = Math.max(this.engineerBoostTimer, duration)
+    this.supportPulse = 0.55
+  }
+
+  get isEngineerBoosted(): boolean {
+    return this.engineerBoostTimer > 0
   }
 
   attack(): void {
@@ -107,10 +127,6 @@ moveToward(x: number, y: number, deltaSeconds: number): void {
 
   produceInk(): void {
     this.productionPulse = 0.55
-  }
-
-  boost(): void {
-    this.supportPulse = 0.55
   }
 
   draw(context: CanvasRenderingContext2D, size: BattlefieldSize): void {
@@ -165,6 +181,36 @@ moveToward(x: number, y: number, deltaSeconds: number): void {
         0,
         0,
         radius * (1.8 + (1 - this.supportPulse / 0.55) * 1.4),
+        0,
+        Math.PI * 2,
+      )
+      context.stroke()
+      context.restore()
+    }
+
+    if (this.isEngineerBoosted) {
+      context.save()
+      context.strokeStyle = '#d2a72f'
+      context.lineWidth = Math.max(1.5, 2.5 * scale)
+      context.globalAlpha =
+        0.45 + Math.sin(this.animationTime * 8) * 0.18
+      context.setLineDash([4 * scale, 3 * scale])
+      context.beginPath()
+      context.arc(0, 0, radius * 1.55, 0, Math.PI * 2)
+      context.stroke()
+      context.restore()
+    }
+
+    if (this.type === 'medic' && this.healingPulse > 0) {
+      context.save()
+      context.strokeStyle = '#4e9b63'
+      context.lineWidth = Math.max(1.5, 2.5 * scale)
+      context.globalAlpha = this.healingPulse / 0.42
+      context.beginPath()
+      context.arc(
+        0,
+        -radius * 0.2,
+        radius * (1.15 + (1 - this.healingPulse / 0.42) * 0.65),
         0,
         Math.PI * 2,
       )

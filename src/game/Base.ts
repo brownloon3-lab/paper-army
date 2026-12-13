@@ -5,6 +5,10 @@ import { CampEnvironment } from './CampEnvironment'
 export class Base {
   private animationTime = 0
   private hitTimer = 0
+  shotPulse = 0
+  regenerationPulse = 0
+  shotTimer = 0
+  regenerationTimer = 0
   private readonly camp = new CampEnvironment()
 
   update(
@@ -14,6 +18,10 @@ export class Base {
   ): void {
     this.animationTime += deltaSeconds
     this.hitTimer = Math.max(0, this.hitTimer - deltaSeconds)
+    this.shotPulse = Math.max(0, this.shotPulse - deltaSeconds)
+    this.regenerationPulse = Math.max(0, this.regenerationPulse - deltaSeconds)
+    this.shotTimer += deltaSeconds
+    this.regenerationTimer += deltaSeconds
     this.camp.update(deltaSeconds, size, warActive)
   }
 
@@ -31,6 +39,26 @@ export class Base {
 
   hit(): void {
     this.hitTimer = 0.28
+    this.regenerationTimer = 0
+  }
+
+  shoot(): void {
+    this.shotPulse = 0.32
+    this.shotTimer = 0
+  }
+
+  regenerate(): void {
+    this.regenerationPulse = 0.35
+  }
+
+  getDefenseOrigin(size: BattlefieldSize): { x: number; y: number } {
+    const scale = Math.min(size.width / 900, size.height / 560)
+    const groundY = size.height * 0.77
+    const baseHeight = 190 * scale
+    return {
+      x: Math.max(18, size.width * 0.035) + 155 * scale,
+      y: groundY - baseHeight + 76 * scale,
+    }
   }
 
   draw(
@@ -438,6 +466,37 @@ export class Base {
 
         context.stroke()
       }
+    }
+
+    if (this.regenerationPulse > 0) {
+      context.save()
+      context.globalAlpha = this.regenerationPulse / 0.35
+      context.strokeStyle = '#4e9b63'
+      context.lineWidth = Math.max(1.5, 2 * scale)
+      const pulseRadius =
+        55 * scale + (1 - this.regenerationPulse / 0.35) * 25 * scale
+      context.beginPath()
+      context.arc(left + 85 * scale, top + 105 * scale, pulseRadius, 0, Math.PI * 2)
+      context.stroke()
+      context.restore()
+    }
+
+    if (this.shotPulse > 0) {
+      context.save()
+      context.globalAlpha = this.shotPulse / 0.32
+      context.strokeStyle = '#7252a5'
+      context.fillStyle = '#7252a5'
+      context.lineWidth = Math.max(1.5, 2 * scale)
+      const origin = this.getDefenseOrigin(size)
+      context.beginPath()
+      context.moveTo(origin.x - 8 * scale, origin.y)
+      context.lineTo(origin.x + 10 * scale, origin.y)
+      context.moveTo(origin.x + 10 * scale, origin.y)
+      context.lineTo(origin.x + 4 * scale, origin.y - 5 * scale)
+      context.moveTo(origin.x + 10 * scale, origin.y)
+      context.lineTo(origin.x + 4 * scale, origin.y + 5 * scale)
+      context.stroke()
+      context.restore()
     }
 
     context.restore()

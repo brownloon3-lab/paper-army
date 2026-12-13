@@ -88,7 +88,7 @@ export const SOLDIER_CONFIG: Record<SoldierType, SoldierStats> = {
   },
   medic: {
     health: 72,
-    speed: 26,
+    speed: 34,
     damage: 0,
     range: 0,
     attackInterval: 1,
@@ -100,7 +100,7 @@ export const SOLDIER_CONFIG: Record<SoldierType, SoldierStats> = {
   },
   engineer: {
     health: 84,
-    speed: 24,
+    speed: 38,
     damage: 8,
     range: 42,
     attackInterval: 1.4,

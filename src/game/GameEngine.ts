@@ -30,6 +30,7 @@ type Projectile = {
   damage: number
   team: 'friendly' | 'enemy'
   stuckTimer: number
+  kind?: 'arrow' | 'fire-arrow' | 'base-arrow'
 }
 
 export type Fence = {
@@ -58,6 +59,18 @@ const MAX_ACTIVE_DEFENSES = 7
 const GATE_HEIGHT = 132
 const GATE_ANIMATION_SECONDS = 0.4
 const ENEMY_FENCE_CONTACT_TOLERANCE = 3
+const MEDIC_FOLLOW_RADIUS = 58
+const MEDIC_HEAL_RADIUS = 68
+const MEDIC_HEAL_INTERVAL = 0.6
+const MEDIC_HEAL_AMOUNT = 7
+const ENGINEER_SUPPORT_RADIUS = 150
+const ENGINEER_SUPPORT_INTERVAL = 0.8
+const ENGINEER_BOOST_DURATION = 2.5
+const BASE_REGENERATION_DELAY = 5
+const BASE_REGENERATION_PER_SECOND = 8
+const BASE_DEFENSE_RANGE = 420
+const BASE_DEFENSE_INTERVAL = 1.25
+const BASE_DEFENSE_DAMAGE = 18
 export class GameEngine {
   private readonly base = new Base()
   private readonly drawingLayer = document.createElement('canvas')
@@ -93,6 +106,8 @@ export class GameEngine {
   private spawnedSoldiers = 0
   private enemiesDefeated = 0
   private baseHealth = BASE_HEALTH
+  private baseDamageCooldown = BASE_REGENERATION_DELAY
+  private baseDefenseTimer = BASE_DEFENSE_INTERVAL
   private coins = INITIAL_COINS
   private coinsEarned = 0
   private ink = INITIAL_INK
@@ -459,6 +474,7 @@ export class GameEngine {
     this.updateGateAnimation(deltaSeconds)
     if (!warActive) {
       this.base.update(deltaSeconds, size, false)
+      this.updateBaseRegeneration(deltaSeconds)
       if (this.archerTowerStatus === 'destroyed') {
         this.archerTower.update(deltaSeconds)
       }
@@ -508,6 +524,8 @@ export class GameEngine {
       this.updateGatePassers(size)
       this.updateEnemies(deltaSeconds, size)
       this.updateProjectiles(deltaSeconds)
+      this.updateBaseDefense(deltaSeconds, size)
+      this.updateBaseRegeneration(deltaSeconds)
     }
     this.removeDefeated()
     this.checkWaveProgress()
@@ -600,6 +618,8 @@ export class GameEngine {
     this.spawnedSoldiers = 0
     this.enemiesDefeated = 0
     this.baseHealth = BASE_HEALTH
+    this.baseDamageCooldown = BASE_REGENERATION_DELAY
+    this.baseDefenseTimer = BASE_DEFENSE_INTERVAL
     this.coins = INITIAL_COINS
     this.coinsEarned = 0
     this.ink = INITIAL_INK
@@ -713,19 +733,6 @@ private applyDrawing(
 ): DrawingFeedback {
   const size = this.getSize()
 
-  if (
-    drawing.kind !== 'soldier' &&
-    this.fences.filter(
-      (fence) => !fence.isBoundary && fence.health > 0,
-    ).length >=
-      MAX_ACTIVE_DEFENSES
-  ) {
-    return {
-      status: 'limit',
-      message: `You can only have ${MAX_ACTIVE_DEFENSES} active defenses.`,
-    }
-  }
-
   // Handle fence drawing
   if (drawing.kind === 'fence') {
   const latestStroke = this.strokes.at(-1)
@@ -754,6 +761,46 @@ private applyDrawing(
     fenceHeight,
     Math.min(size.height * 0.77, bounds.maxY),
   )
+
+  const overlappingFence = this.fences
+    .filter((fence) => !fence.isBoundary && fence.kind === 'fence')
+    .find(
+      (fence) =>
+        Math.hypot(fence.x - fenceX, fence.y - fenceY) <
+        55 * scale,
+    )
+  if (overlappingFence) {
+    if (overlappingFence.health > 0 && overlappingFence.health >= overlappingFence.maxHealth) {
+      return {
+        status: 'limit',
+        message: 'A fence already occupies this position.',
+      }
+    }
+    if (overlappingFence.health > 0) {
+      overlappingFence.health = FENCE_HEALTH
+      overlappingFence.animationTime = 0
+      overlappingFence.repairTimer = 0.35
+      overlappingFence.fadeTimer = 0
+      overlappingFence.destructionTimer = 0
+      return {
+        status: 'recognized',
+        drawing,
+      }
+    }
+    const index = this.fences.indexOf(overlappingFence)
+    if (index >= 0) this.fences.splice(index, 1)
+  }
+
+  if (
+    this.fences.filter(
+      (fence) => !fence.isBoundary && fence.health > 0,
+    ).length >= MAX_ACTIVE_DEFENSES
+  ) {
+    return {
+      status: 'limit',
+      message: `You can only have ${MAX_ACTIVE_DEFENSES} active defenses.`,
+    }
+  }
 
   this.fences.push({
     kind: 'fence',
@@ -868,61 +915,58 @@ private applyDrawing(
       soldier.update(deltaSeconds)
       if (!soldier.alive) continue
 
-      if (soldier.type === 'medic' && soldier.supportTimer >= 1) {
-        const wounded = this.soldiers
-          .filter(
-            (ally) =>
-              ally.alive &&
-              ally !== soldier &&
-              ally.health < ally.stats.health &&
-              Math.hypot(ally.x - soldier.x, ally.y - soldier.y) < 125 * scale,
-          )
-          .sort(
-            (left, right) =>
-              left.health / left.stats.health -
-              right.health / right.stats.health,
-          )[0]
-        wounded?.heal(7)
-        soldier.supportTimer = 0
-      }
-
       if (soldier.type === 'ink-farmer') {
         soldier.moveTowardFormation(deltaSeconds * scale)
         continue
       }
 
-      if (soldier.type === 'engineer' && soldier.supportTimer >= 1.2) {
-        let supported = false
-        const damagedFence = this.fences
-          .filter((fence) => fence.health > 0 && fence.health < fence.maxHealth)
-          .sort(
-            (left, right) =>
-              Math.abs(left.x - soldier.x) - Math.abs(right.x - soldier.x),
-          )[0]
-        if (damagedFence && Math.abs(damagedFence.x - soldier.x) < 150 * scale) {
-          damagedFence.health = Math.min(
-            damagedFence.maxHealth,
-            damagedFence.health + 18,
-          )
-          damagedFence.repairTimer = 0.35
-          supported = true
-        }
-        const nearbySoldiers = this.soldiers.filter(
-          (ally) =>
-            ally.alive &&
-            ally !== soldier &&
-            Math.hypot(ally.x - soldier.x, ally.y - soldier.y) < 150 * scale,
-        )
-        if (nearbySoldiers.length > 0) {
-          soldier.boost()
-          supported = true
-        }
-        if (supported) soldier.boost()
-        soldier.supportTimer = 0
-      }
-
       if (soldier.type === 'medic') {
-        const frontline = this.soldiers
+        if (
+          soldier.medicTarget &&
+          (!soldier.medicTarget.alive ||
+            soldier.medicTarget.health >= soldier.medicTarget.stats.health)
+        ) {
+          soldier.medicTarget = null
+        }
+        if (!soldier.medicTarget) {
+          soldier.medicTarget = this.soldiers
+            .filter(
+              (ally) =>
+                ally.alive &&
+                ally !== soldier &&
+                ally.health < ally.stats.health,
+            )
+            .sort(
+              (left, right) =>
+                Math.hypot(left.x - soldier.x, left.y - soldier.y) -
+                Math.hypot(right.x - soldier.x, right.y - soldier.y),
+            )[0] ?? null
+        }
+
+        if (soldier.medicTarget) {
+          const target = soldier.medicTarget
+          const distance = Math.hypot(
+            target.x - soldier.x,
+            target.y - soldier.y,
+          )
+          if (distance > MEDIC_FOLLOW_RADIUS * scale) {
+            this.moveSoldierToward(
+              soldier,
+              target.x,
+              target.y,
+              deltaSeconds,
+              size,
+            )
+          } else if (
+            distance <= MEDIC_HEAL_RADIUS * scale &&
+            soldier.healingTimer <= 0
+          ) {
+            target.heal(MEDIC_HEAL_AMOUNT)
+            soldier.healingPulse = 0.42
+            soldier.healingTimer = MEDIC_HEAL_INTERVAL
+          }
+        } else {
+          const frontline = this.soldiers
           .filter(
             (ally) =>
               ally.alive &&
@@ -931,29 +975,15 @@ private applyDrawing(
               ally.type !== 'ink-farmer',
           )
           .sort((left, right) => right.x - left.x)[0]
-
-        if (frontline) {
-          const followX = Math.max(
-            soldier.x,
-            soldier.formationX,
-            frontline.x - 82 * scale,
-          )
-          const followY =
-            frontline.y + (soldier.formationY - frontline.y) * 0.35
-          const distance = Math.hypot(
-            followX - soldier.x,
-            followY - soldier.y,
-          )
-          if (distance > 8 * scale) {
+          if (frontline) {
             this.moveSoldierToward(
               soldier,
-              followX,
-              followY,
+              frontline.x - 82 * scale,
+              frontline.y,
               deltaSeconds,
               size,
             )
-          }
-        } else {
+          } else {
           this.moveSoldierToward(
             soldier,
             soldier.formationX,
@@ -961,6 +991,123 @@ private applyDrawing(
             deltaSeconds,
             size,
           )
+          }
+        }
+        continue
+      }
+
+      if (soldier.type === 'engineer') {
+        if (soldier.supportTimer >= ENGINEER_SUPPORT_INTERVAL) {
+          const damagedFence = this.fences
+            .filter(
+              (fence) =>
+                !fence.isBoundary &&
+                fence.health > 0 &&
+                fence.health < fence.maxHealth,
+            )
+            .sort(
+              (left, right) =>
+                Math.hypot(left.x - soldier.x, left.y - soldier.y) -
+                Math.hypot(right.x - soldier.x, right.y - soldier.y),
+            )[0]
+          if (
+            damagedFence &&
+            Math.hypot(damagedFence.x - soldier.x, damagedFence.y - soldier.y) <
+              ENGINEER_SUPPORT_RADIUS * scale
+          ) {
+            damagedFence.health = Math.min(
+              damagedFence.maxHealth,
+              damagedFence.health + 18,
+            )
+            damagedFence.repairTimer = 0.35
+            soldier.boost(ENGINEER_BOOST_DURATION)
+          }
+
+          const nearbySoldiers = this.soldiers.filter(
+            (ally) =>
+              ally.alive &&
+              ally !== soldier &&
+              Math.hypot(ally.x - soldier.x, ally.y - soldier.y) <
+                ENGINEER_SUPPORT_RADIUS * scale,
+          )
+          const supportedSoldier =
+            nearbySoldiers
+              .filter((ally) => ally.state === 'attacking')
+              .sort(
+                (left, right) =>
+                  Math.hypot(left.x - soldier.x, left.y - soldier.y) -
+                  Math.hypot(right.x - soldier.x, right.y - soldier.y),
+              )[0] ??
+            nearbySoldiers
+              .sort(
+                (left, right) =>
+                  Math.hypot(left.x - soldier.x, left.y - soldier.y) -
+                  Math.hypot(right.x - soldier.x, right.y - soldier.y),
+              )[0]
+          if (supportedSoldier) {
+            supportedSoldier.boost(ENGINEER_BOOST_DURATION)
+            soldier.boost(ENGINEER_BOOST_DURATION)
+          }
+          soldier.supportTimer = 0
+        }
+
+        const nearbyAttacker = this.soldiers
+          .filter(
+            (ally) =>
+              ally.alive &&
+              ally !== soldier &&
+              ally.state === 'attacking' &&
+              Math.hypot(ally.x - soldier.x, ally.y - soldier.y) <
+                ENGINEER_SUPPORT_RADIUS * scale,
+          )
+          .sort(
+            (left, right) =>
+              Math.hypot(left.x - soldier.x, left.y - soldier.y) -
+              Math.hypot(right.x - soldier.x, right.y - soldier.y),
+          )[0]
+        if (nearbyAttacker) {
+          const supportX = Math.min(
+            nearbyAttacker.formationX - 54 * scale,
+            nearbyAttacker.x - 54 * scale,
+          )
+          const supportY = nearbyAttacker.y
+          this.moveSoldierToward(
+            soldier,
+            supportX,
+            supportY,
+            deltaSeconds,
+            size,
+          )
+        } else {
+          const frontline = this.soldiers
+            .filter(
+              (ally) =>
+                ally.alive &&
+                (ally.type === 'swordsman' ||
+                  ally.type === 'shield-guard' ||
+                  ally.type === 'spearman'),
+            )
+            .sort(
+              (left, right) =>
+                right.x - left.x,
+            )[0]
+          if (frontline) {
+            this.moveSoldierToward(
+              soldier,
+              Math.min(frontline.x - 54 * scale, soldier.formationX),
+              frontline.y,
+              deltaSeconds,
+              size,
+            )
+          } else {
+            this.moveSoldierToward(
+              soldier,
+              soldier.formationX,
+              soldier.formationY,
+              deltaSeconds,
+              size,
+            )
+          }
         }
         continue
       }
@@ -1593,6 +1740,7 @@ private applyDrawing(
 
     if (!this.performEnemyAttack(enemy)) return
     this.baseHealth = Math.max(0, this.baseHealth - enemy.stats.damage)
+    this.baseDamageCooldown = 0
     this.base.hit()
     this.emitWarUpdate()
     if (this.baseHealth === 0) this.finishWar('defeat')
@@ -1656,18 +1804,42 @@ private applyDrawing(
       (attacker instanceof Enemy && attacker.type === 'archer') ||
       (attacker instanceof Soldier && attacker.type === 'archer')
     ) {
+      const enhanced =
+        attacker instanceof Soldier &&
+        attacker.isEngineerBoosted &&
+        attacker.type === 'archer'
       this.projectiles.push({
         x: attacker.x,
         y: attacker.y - attacker.radius * scale * 1.1,
         target,
-        damage: attacker.stats.damage,
+        damage:
+          attacker instanceof Soldier && enhanced
+            ? attacker.stats.damage * 1.35
+            : attacker.stats.damage,
         team: attacker instanceof Soldier ? 'friendly' : 'enemy',
         stuckTimer: 0,
+        kind: enhanced ? 'fire-arrow' : 'arrow',
       })
       return
     }
 
     let damage = attacker.stats.damage
+    if (attacker instanceof Soldier && attacker.isEngineerBoosted) {
+      if (
+        attacker.type === 'swordsman' ||
+        attacker.type === 'commander'
+      ) {
+        damage *= 1.25
+      } else if (attacker.type === 'spearman') {
+        damage *= 1.3
+      } else if (attacker.type === 'shield-guard') {
+        damage *= 1.2
+      } else if (attacker.type === 'berserker') {
+        damage *= 1.35
+      } else if (attacker.type === 'engineer') {
+        damage *= 1.15
+      }
+    }
     if (attacker instanceof Soldier && attacker.type === 'berserker') {
       damage *= 1.35
     }
@@ -1680,14 +1852,6 @@ private applyDrawing(
             150 * scale,
       )
       if (commanderNearby) damage *= 1.25
-      const engineerNearby = this.soldiers.some(
-        (soldier) =>
-          soldier.alive &&
-          soldier.type === 'engineer' &&
-          Math.hypot(soldier.x - attacker.x, soldier.y - attacker.y) <
-            150 * scale,
-      )
-      if (engineerNearby) damage *= 1.18
     }
     if (attacker instanceof Enemy && target instanceof Soldier) {
       damage *= target.stats.defense
@@ -1698,7 +1862,16 @@ private applyDrawing(
           Math.hypot(soldier.x - target.x, soldier.y - target.y) <
             110 * scale,
       )
-      if (shieldNearby) damage *= 0.62
+      if (shieldNearby) {
+        const shield = this.soldiers.find(
+          (soldier) =>
+            soldier.alive &&
+            soldier.type === 'shield-guard' &&
+            Math.hypot(soldier.x - target.x, soldier.y - target.y) <
+              110 * scale,
+        )
+        damage *= shield?.isEngineerBoosted ? 0.45 : 0.62
+      }
     }
 
     target.hit(damage)
@@ -1866,6 +2039,59 @@ private applyDrawing(
     }
   }
 
+  private updateBaseRegeneration(deltaSeconds: number): void {
+    this.baseDamageCooldown = Math.min(
+      BASE_REGENERATION_DELAY,
+      this.baseDamageCooldown + deltaSeconds,
+    )
+    if (
+      this.baseDamageCooldown >= BASE_REGENERATION_DELAY &&
+      this.baseHealth < BASE_HEALTH
+    ) {
+      const nextHealth =
+        this.baseHealth + BASE_REGENERATION_PER_SECOND * deltaSeconds
+      if (nextHealth > this.baseHealth) {
+        this.baseHealth = Math.min(BASE_HEALTH, nextHealth)
+        this.base.regenerate()
+        this.emitWarUpdate()
+      }
+    }
+  }
+
+  private updateBaseDefense(
+    deltaSeconds: number,
+    size: BattlefieldSize,
+  ): void {
+    this.baseDefenseTimer += deltaSeconds
+    const scale = Math.min(size.width / 900, size.height / 560)
+    const origin = this.base.getDefenseOrigin(size)
+    const target = this.enemies
+      .filter(
+        (enemy) =>
+          enemy.alive &&
+          Math.hypot(enemy.x - origin.x, enemy.y - origin.y) <
+            BASE_DEFENSE_RANGE * scale,
+      )
+      .sort(
+        (left, right) =>
+          Math.hypot(left.x - origin.x, left.y - origin.y) -
+          Math.hypot(right.x - origin.x, right.y - origin.y),
+      )[0]
+    if (!target || this.baseDefenseTimer < BASE_DEFENSE_INTERVAL) return
+
+    this.base.shoot()
+    this.projectiles.push({
+      x: origin.x,
+      y: origin.y,
+      target,
+      damage: BASE_DEFENSE_DAMAGE,
+      team: 'friendly',
+      stuckTimer: 0,
+      kind: 'base-arrow',
+    })
+    this.baseDefenseTimer = 0
+  }
+
 
 private assignFormation(
   soldier: Soldier,
@@ -1888,14 +2114,38 @@ private assignFormation(
     // FRONTLINE: Vertical defensive line
     case 'swordsman':
     case 'shield-guard':
-    case 'spearman': {
-      const frontlineX = size.width * 0.77
+    case 'spearman':
+    case 'berserker': {
+      const frontlineX =
+        soldier.type === 'berserker'
+          ? size.width * 0.74
+          : size.width * 0.77
       const spacingY = 42 * scale
 
       x = frontlineX
       y = centerY +
         (index - (sameTypeSoldiers.length - 1) / 2) * spacingY
 
+      break
+    }
+
+    // COMMANDER: Leads from the front with the main line
+    case 'commander': {
+      const spacingY = 48 * scale
+      x = size.width * 0.72
+      y =
+        centerY +
+        (index - (sameTypeSoldiers.length - 1) / 2) * spacingY
+      break
+    }
+
+    // ENGINEER: Stays behind the active frontline unit
+    case 'engineer': {
+      const columns = 2
+      const row = Math.floor(index / columns)
+      const column = index % columns
+      x = size.width * 0.56 + column * 44 * scale
+      y = centerY + 115 * scale + row * 42 * scale
       break
     }
 
@@ -2114,7 +2364,17 @@ private assignFormation(
     context.strokeStyle = '#25221f'
     for (const projectile of this.projectiles) {
       context.fillStyle =
-        projectile.team === 'friendly' ? '#28688a' : '#b44832'
+        projectile.kind === 'fire-arrow'
+          ? '#d26a36'
+          : projectile.kind === 'base-arrow'
+            ? '#7252a5'
+            : projectile.team === 'friendly'
+              ? '#28688a'
+              : '#b44832'
+      context.strokeStyle =
+        projectile.kind === 'fire-arrow'
+          ? '#8f3426'
+          : '#25221f'
       const targetPosition = this.getProjectileTargetPosition(projectile.target)
       const targetAngle = Math.atan2(
         targetPosition.y - projectile.y,
