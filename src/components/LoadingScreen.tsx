@@ -15,7 +15,7 @@ export function LoadingScreen({
     <section className="loading-screen" aria-live="polite">
       <img
         className="loading-artwork"
-        src="/loading-battlefield.jpeg"
+        src="/loading-battlefield.webp"
         alt=""
         aria-hidden="true"
       />

@@ -1,25 +1,31 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { GameCanvas } from './components/GameCanvas'
 import { GameHUD } from './components/GameHUD'
 import { GameToolbar } from './components/GameToolbar'
 import { DeveloperPanel } from './components/DeveloperPanel'
 import { LoadingScreen } from './components/LoadingScreen'
-import { SoldierEncyclopedia } from './components/SoldierEncyclopedia'
 import { SoldierSelectionToolbar } from './components/SoldierSelectionToolbar'
 import { Tutorial } from './components/Tutorial'
 import { GameEngine } from './game/GameEngine'
 import type { DeveloperSnapshot } from './game/GameEngine'
 import { loadEssentialAssets } from './game/assetLoader'
+import { loadPlayerSave, savePlayerProgress } from './game/playerSave'
+import type { PlayerSave } from './game/playerSave'
 
 import type {
   DrawingFeedback,
   CoinReward,
   InkReward,
   SoldierType,
-  Tool,
   WarSnapshot,
 } from './game/types'
 import './App.css'
+
+const SoldierEncyclopedia = lazy(() =>
+  import('./components/SoldierEncyclopedia').then((module) => ({
+    default: module.SoldierEncyclopedia,
+  })),
+)
 
 function playCue(
   frequencies: number[],
@@ -53,14 +59,16 @@ function playCue(
 }
 
 function App() {
-  
+  const [initialSave] = useState(loadPlayerSave)
+  const savedProgressRef = useRef(initialSave)
   const engineRef = useRef<GameEngine | null>(null)
   const [developerEngine, setDeveloperEngine] = useState<GameEngine | null>(null)
-  const [tool, setTool] = useState<Tool>('pencil')
   const [selectedSoldier, setSelectedSoldier] =
-    useState<SoldierType>('swordsman')
+    useState<SoldierType>(initialSave.selectedSoldier)
   const [isPaused, setIsPaused] = useState(false)
-  const [isMuted, setIsMuted] = useState(false)
+  const [isMuted, setIsMuted] = useState(initialSave.isMuted)
+  const [isOnline, setIsOnline] = useState(() => navigator.onLine)
+  const [saveWarning, setSaveWarning] = useState(false)
   const [isPageVisible, setIsPageVisible] = useState(
   !document.hidden
 )
@@ -85,6 +93,11 @@ function App() {
   const [loadingAttempt, setLoadingAttempt] = useState(0)
   const musicRef = useRef<HTMLAudioElement | null>(null)
   const warStartRef = useRef<HTMLAudioElement | null>(null)
+  const audioSourcesRef = useRef(new Map<string, string>())
+  const audioLoadsRef = useRef(new Map<string, Promise<string>>())
+  const audioControllersRef = useRef(new Map<string, AbortController>())
+  const audioRequestIdsRef = useRef(new WeakMap<HTMLAudioElement, number>())
+  const audioRequestedRef = useRef(false)
   const isMutedRef = useRef(isMuted)
   const warStartedRef = useRef(false)
   const [war, setWar] = useState<WarSnapshot>({
@@ -102,9 +115,78 @@ function App() {
     bossHealth: 0,
     bossMaxHealth: 0,
     coinsEarned: 0,
-    unlockedSoldiers: ['swordsman'],
+    unlockedSoldiers: initialSave.unlockedSoldiers,
     archerTowerStatus: 'not-purchased',
   })
+
+  const loadOptionalAudio = useCallback((url: string): Promise<string> => {
+    const cachedUrl = audioSourcesRef.current.get(url)
+    if (cachedUrl) return Promise.resolve(cachedUrl)
+
+    const currentLoad = audioLoadsRef.current.get(url)
+    if (currentLoad) return currentLoad
+
+    const controller = new AbortController()
+    audioControllersRef.current.set(url, controller)
+    const load = (async () => {
+      try {
+        const response = await fetch(url, { signal: controller.signal })
+        if (!response.ok) {
+          throw new Error(`Audio request failed (${response.status})`)
+        }
+        const source = URL.createObjectURL(await response.blob())
+        audioSourcesRef.current.set(url, source)
+        return source
+      } finally {
+        audioLoadsRef.current.delete(url)
+        audioControllersRef.current.delete(url)
+      }
+    })()
+    audioLoadsRef.current.set(url, load)
+    void load.catch(() => audioLoadsRef.current.delete(url))
+    return load
+  }, [])
+
+  const playOptionalAudio = useCallback(
+    (audio: HTMLAudioElement, url: string) => {
+      audioRequestedRef.current = true
+      const requestId = (audioRequestIdsRef.current.get(audio) ?? 0) + 1
+      audioRequestIdsRef.current.set(audio, requestId)
+      void loadOptionalAudio(url)
+        .then((source) => {
+          if (audioRequestIdsRef.current.get(audio) !== requestId) return
+          if (audio.src !== source) audio.src = source
+          return audio.play()
+        })
+        .catch((error: unknown) => {
+          if (error instanceof DOMException && error.name === 'AbortError') {
+            return
+          }
+          if (!navigator.onLine && error instanceof TypeError) return
+          if (
+            error instanceof DOMException &&
+            error.name === 'NotAllowedError'
+          ) {
+            return
+          }
+          setAudioError(
+            error instanceof Error
+              ? `Optional audio could not load: ${error.message}`
+              : 'Optional audio could not load. Gameplay is still available.',
+          )
+        })
+    },
+    [loadOptionalAudio],
+  )
+
+  const pauseOptionalAudio = useCallback((audio: HTMLAudioElement) => {
+    audioRequestIdsRef.current.set(
+      audio,
+      (audioRequestIdsRef.current.get(audio) ?? 0) + 1,
+    )
+    audio.pause()
+  }, [])
+
 useEffect(() => {
   const handleVisibilityChange = () => {
     setIsPageVisible(!document.hidden)
@@ -122,6 +204,34 @@ useEffect(() => {
     )
   }
 }, [])
+
+useEffect(() => {
+  const updateConnection = () => setIsOnline(navigator.onLine)
+  window.addEventListener('online', updateConnection)
+  window.addEventListener('offline', updateConnection)
+  return () => {
+    window.removeEventListener('online', updateConnection)
+    window.removeEventListener('offline', updateConnection)
+  }
+}, [])
+
+const persistSave = useCallback((nextSave: PlayerSave) => {
+  savedProgressRef.current = nextSave
+  setSaveWarning(!savePlayerProgress(nextSave))
+}, [])
+
+useEffect(() => {
+  const savePreferences = () => {
+    persistSave({
+      ...savedProgressRef.current,
+      selectedSoldier,
+      isMuted,
+    })
+  }
+  savePreferences()
+  window.addEventListener('pagehide', savePreferences)
+  return () => window.removeEventListener('pagehide', savePreferences)
+}, [isMuted, persistSave, selectedSoldier])
 
 useEffect(() => {
   isMutedRef.current = isMuted
@@ -162,6 +272,8 @@ useEffect(() => {
 
   const handleEngineReady = useCallback((engine: GameEngine) => {
     engineRef.current = engine
+    engine.restoreProgress(savedProgressRef.current)
+    engine.setSelectedSoldier(savedProgressRef.current.selectedSoldier)
     setDeveloperEngine(engine)
     setDeveloperSnapshot(engine.getDeveloperSnapshot())
   }, [])
@@ -177,7 +289,16 @@ useEffect(() => {
     setIsWarStarted(snapshot.status !== 'menu')
     warStartedRef.current = snapshot.status !== 'menu'
     setDeveloperSnapshot(engineRef.current?.getDeveloperSnapshot() ?? null)
-  }, [])
+    persistSave({
+      ...savedProgressRef.current,
+      coins: snapshot.coins,
+      unlockedSoldiers: snapshot.unlockedSoldiers,
+      highestWave:
+        snapshot.status === 'menu'
+          ? savedProgressRef.current.highestWave
+          : Math.max(savedProgressRef.current.highestWave, snapshot.wave),
+    })
+  }, [persistSave])
 
   const handleDeveloperModeToggle = (enabled: boolean) => {
     engineRef.current?.setDeveloperMode(enabled)
@@ -265,8 +386,13 @@ useEffect(() => {
   )
 
   useEffect(() => {
+    const audioSources = audioSourcesRef.current
+    const audioLoads = audioLoadsRef.current
+    const audioControllers = audioControllersRef.current
     const music = new Audio('/audio/background-music.mp3')
     const warStart = new Audio('/audio/war-start.mp3')
+    music.preload = 'none'
+    warStart.preload = 'none'
     music.loop = true
     warStart.loop = true
     music.volume = 0.35
@@ -275,26 +401,23 @@ useEffect(() => {
     warStartRef.current = warStart
 
     const handleAudioError = () => {
-      setAudioError('Audio could not be loaded. Check the files in public/audio.')
+      setAudioError('Optional audio could not play. Gameplay remains available.')
     }
     music.addEventListener('error', handleAudioError)
     warStart.addEventListener('error', handleAudioError)
 
     const startMusicOnInteraction = () => {
+      audioRequestedRef.current = true
       if (!warStartedRef.current && music.paused && !music.muted) {
-        void music.play().catch((error: unknown) => {
-          if (
-            error instanceof DOMException &&
-            error.name === 'NotAllowedError'
-          ) {
-            return
-          }
-          setAudioError(
-            error instanceof Error
-              ? `Background music could not play: ${error.message}`
-              : 'Background music could not play.',
-          )
-        })
+        playOptionalAudio(music, '/audio/background-music.mp3')
+      }
+    }
+    const retryAudioWhenOnline = () => {
+      if (!audioRequestedRef.current || isMutedRef.current) return
+      if (warStartedRef.current) {
+        playOptionalAudio(warStart, '/audio/war-start.mp3')
+      } else {
+        playOptionalAudio(music, '/audio/background-music.mp3')
       }
     }
 
@@ -304,18 +427,29 @@ useEffect(() => {
     window.addEventListener('keydown', startMusicOnInteraction, {
       once: true,
     })
+    window.addEventListener('online', retryAudioWhenOnline)
 
     return () => {
       music.removeEventListener('error', handleAudioError)
       warStart.removeEventListener('error', handleAudioError)
       window.removeEventListener('pointerdown', startMusicOnInteraction)
       window.removeEventListener('keydown', startMusicOnInteraction)
-      music.pause()
-      warStart.pause()
+      window.removeEventListener('online', retryAudioWhenOnline)
+      pauseOptionalAudio(music)
+      pauseOptionalAudio(warStart)
+      for (const controller of audioControllers.values()) {
+        controller.abort()
+      }
+      for (const source of audioSources.values()) {
+        URL.revokeObjectURL(source)
+      }
+      audioSources.clear()
+      audioLoads.clear()
+      audioControllers.clear()
       musicRef.current = null
       warStartRef.current = null
     }
-  }, [])
+  }, [pauseOptionalAudio, playOptionalAudio])
   useEffect(() => {
   console.log('Mute state:', isMuted)
 }, [isMuted])
@@ -335,11 +469,11 @@ useEffect(() => {
     isPaused ||
     isMuted
   ) {
-    music.pause()
-  } else if (!warStartedRef.current) {
-    void music.play().catch(() => {})
+    pauseOptionalAudio(music)
+  } else if (!warStartedRef.current && audioRequestedRef.current) {
+    playOptionalAudio(music, '/audio/background-music.mp3')
   }
-}, [isPageVisible, isMuted, isPaused, war.status])
+}, [isPageVisible, isMuted, isPaused, war.status, pauseOptionalAudio, playOptionalAudio])
 
   useEffect(() => {
     const warStart = warStartRef.current
@@ -352,23 +486,13 @@ useEffect(() => {
       war.status === 'boss-battle'
 
     if (battleActive && !isPaused && !isMuted && isPageVisible) {
-      void warStart.play().catch((error: unknown) => {
-        if (
-          error instanceof DOMException &&
-          error.name === 'NotAllowedError'
-        ) {
-          return
-        }
-        setAudioError(
-          error instanceof Error
-            ? `War music could not play: ${error.message}`
-            : 'War music could not play.',
-        )
-      })
+      if (audioRequestedRef.current) {
+        playOptionalAudio(warStart, '/audio/war-start.mp3')
+      }
     } else {
-      warStart.pause()
+      pauseOptionalAudio(warStart)
     }
-  }, [isMuted, isPaused, war.status, isPageVisible])
+  }, [isMuted, isPaused, war.status, isPageVisible, pauseOptionalAudio, playOptionalAudio])
 
   useEffect(() => { 
      if (isMuted || !isPageVisible) return
@@ -389,17 +513,12 @@ useEffect(() => {
     if (war.status !== 'menu') return
     warStartedRef.current = true
     setIsWarStarted(true)
-    musicRef.current?.pause()
+    if (musicRef.current) pauseOptionalAudio(musicRef.current)
     const warStart = warStartRef.current
     if (warStart) {
       warStart.currentTime = 0
-      void warStart.play().catch((error: unknown) => {
-        setAudioError(
-          error instanceof Error
-            ? `War start audio could not play: ${error.message}`
-            : 'War start audio could not play.',
-        )
-      })
+      audioRequestedRef.current = true
+      playOptionalAudio(warStart, '/audio/war-start.mp3')
     }
     engineRef.current?.startWar()
   }
@@ -461,6 +580,14 @@ const handleMuteToggle = () => {
         className={`game-app${isLoading ? ' is-loading' : ''}`}
         aria-hidden={isLoading}
       >
+      <div
+        className={`network-status${isOnline ? ' is-online' : ' is-offline'}`}
+        role="status"
+        aria-live="polite"
+      >
+        <span aria-hidden="true" />
+        {isOnline ? 'Online' : saveWarning ? 'Offline · save unavailable' : 'Offline · saved locally'}
+      </div>
       <GameHUD
         baseHealth={war.baseHealth}
         coins={war.coins}
@@ -486,7 +613,7 @@ const handleMuteToggle = () => {
  
 
       <GameCanvas
-        tool={tool}
+        tool="pencil"
         isPaused={isPaused}
         isWarStarted={isWarStarted}
         warStatus={war.status}
@@ -545,14 +672,12 @@ const handleMuteToggle = () => {
         </section>
       )}
       <GameToolbar
-        tool={tool}
         isPaused={isPaused}
         isMuted={isMuted}
         isWarStarted={isWarStarted}
         warStatus={war.status}
         canUndo={hasDrawings}
         canClear={hasDrawings}
-        onToolChange={setTool}
         onUndo={handleUndo}
         onClear={handleClear}
         onPauseToggle={handlePauseToggle}
@@ -574,7 +699,7 @@ const handleMuteToggle = () => {
       {isSettingsOpen && (
         <section className="game-settings-popover" aria-label="Game settings">
           <header>
-            <strong>Settings</strong>
+            <strong>Setting</strong>
             <button type="button" onClick={() => setIsSettingsOpen(false)} aria-label="Close settings">×</button>
           </header>
           <label>
@@ -589,7 +714,7 @@ const handleMuteToggle = () => {
         </section>
       )}
       {audioError && (
-        <p className="audio-error" role="alert">
+        <p className="audio-error" role="status">
           {audioError}
         </p>
       )}
@@ -647,9 +772,11 @@ const handleMuteToggle = () => {
           {isEncyclopediaOpen && (
   <div className="encyclopedia-modal-backdrop">
     <div className="encyclopedia-modal">
-      <SoldierEncyclopedia
-        onBack={() => setIsEncyclopediaOpen(false)}
-      />
+      <Suspense fallback={<p className="encyclopedia-loading">Loading soldier guide…</p>}>
+        <SoldierEncyclopedia
+    onBack={() => setIsEncyclopediaOpen(false)}
+        />
+      </Suspense>
     </div>
   </div>
 )}

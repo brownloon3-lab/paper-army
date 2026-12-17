@@ -173,6 +173,7 @@ const BASE_DEFENSE_DAMAGE = 18
 export class GameEngine {
   private readonly base = new Base()
   private readonly drawingLayer = document.createElement('canvas')
+  private readonly backgroundLayer = document.createElement('canvas')
   private readonly strokes: Stroke[] = []
   private readonly enemies: Enemy[] = []
   private readonly soldiers: Soldier[] = []
@@ -193,6 +194,7 @@ export class GameEngine {
   private selectedSoldier: SoldierType = 'swordsman'
   private activeStroke: Stroke | null = null
   private pixelRatio = 1
+  private backgroundDirty = true
   private readonly canvas: HTMLCanvasElement
   private animationFrame: number | null = null
   private previousFrameTime = 0
@@ -1106,7 +1108,9 @@ export class GameEngine {
       this.canvas.width === bitmapWidth &&
       this.canvas.height === bitmapHeight &&
       this.drawingLayer.width === bitmapWidth &&
-      this.drawingLayer.height === bitmapHeight
+      this.drawingLayer.height === bitmapHeight &&
+      this.backgroundLayer.width === width &&
+      this.backgroundLayer.height === height
     ) {
       return this.getSize()
     }
@@ -1116,16 +1120,39 @@ export class GameEngine {
     this.canvas.height = bitmapHeight
     this.drawingLayer.width = this.canvas.width
     this.drawingLayer.height = this.canvas.height
+    this.backgroundLayer.width = width
+    this.backgroundLayer.height = height
 
     const context = this.canvas.getContext('2d')
     context?.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0)
     this.drawingLayer
       .getContext('2d')
       ?.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0)
+    this.backgroundDirty = true
     this.render()
     this.scheduleUpdate()
 
     return this.getSize()
+  }
+
+  restoreProgress(progress: {
+    coins: number
+    unlockedSoldiers: readonly SoldierType[]
+    selectedSoldier: SoldierType
+  }): void {
+    if (this.status !== 'menu') return
+
+    this.coins = Math.max(0, Math.floor(progress.coins))
+    this.unlockedSoldiers.clear()
+    this.unlockedSoldiers.add('swordsman')
+    for (const type of progress.unlockedSoldiers) {
+      this.unlockedSoldiers.add(type)
+    }
+    this.selectedSoldier = this.unlockedSoldiers.has(progress.selectedSoldier)
+      ? progress.selectedSoldier
+      : 'swordsman'
+    this.emitWarUpdate()
+    this.render()
   }
 
   startStroke(point: Point, tool: Tool): void {
@@ -1237,8 +1264,14 @@ export class GameEngine {
     const size = this.getSize()
     context.clearRect(0, 0, size.width, size.height)
     this.ensureBoundaryFence(size)
-    this.drawTerrain(context, size)
-    this.base.drawEnvironment(context, size)
+    const backgroundContext = this.backgroundLayer.getContext('2d')
+    if (backgroundContext && this.backgroundDirty) {
+      backgroundContext.clearRect(0, 0, size.width, size.height)
+      this.drawTerrain(backgroundContext, size)
+      this.base.drawEnvironment(backgroundContext, size)
+      this.backgroundDirty = false
+    }
+    context.drawImage(this.backgroundLayer, 0, 0, size.width, size.height)
     this.base.draw(context, size, this.baseHealth, BASE_HEALTH)
     this.base.drawPeople(context, size)
     if (this.archerTowerStatus !== 'not-purchased') {
@@ -1255,6 +1288,14 @@ export class GameEngine {
   private readonly update = (time: number): void => {
     this.animationFrame = null
     if (this.status === 'paused') return
+
+    if (
+      this.status === 'menu' &&
+      time - this.previousFrameTime < 1000 / 30
+    ) {
+      this.scheduleUpdate()
+      return
+    }
 
     const deltaSeconds = Math.min((time - this.previousFrameTime) / 1000, 0.05)
     this.previousFrameTime = time

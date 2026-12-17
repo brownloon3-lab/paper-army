@@ -22,6 +22,14 @@ Vite, and the HTML Canvas API.
 - Blue friendly markers and red enemy markers
 - Pencil, eraser, undo, clear, pause, and start-war controls
 - Responsive mouse and touchscreen support
+- Installable PWA with offline gameplay after the first successful load
+- Local progress saving for coins, unlocked soldiers, highest wave, selection,
+  and sound preference
+- Optional music is downloaded only when playback is requested
+
+The app shell, styles, icons, and loading artwork are cached by the service
+worker. Player progress is stored in this browser's local storage and does not
+sync between devices.
 
 ## Run
 
