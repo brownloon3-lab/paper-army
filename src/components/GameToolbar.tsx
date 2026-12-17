@@ -60,14 +60,14 @@ function ToolButton({
 }
 
 export function GameToolbar({
-  tool,
+  
   isPaused,
   isMuted,
   isWarStarted,
   warStatus,
   canUndo,
   canClear,
-  onToolChange,
+
   onUndo,
   onClear,
   onPauseToggle,
