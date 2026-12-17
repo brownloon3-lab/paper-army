@@ -392,6 +392,26 @@ for (let i = 0; i < 11; i++) {
 
   this.drawBush(context, bushX, bushY, scale)
 }
+for (let i = 0; i < 4; i++) {
+  const bushX = size.width * (0.47 - i * 0.030)
+  const bushY = size.height * 0.02
+
+  this.drawBush(context, bushX, bushY, scale)
+}
+for (let i = 0; i < 7; i++) {
+  const bushX = size.width * (0.47 - i * 0.030)
+  const bushY = size.height * 1.02
+
+  this.drawBush(context, bushX, bushY, scale)
+}
+
+for (let i = 0; i < 7; i++) {
+  const bushX = size.width * (0.2 - i * 0.030)
+  const bushY = size.height * 1.02
+
+  this.drawBush(context, bushX, bushY, scale)
+}
+
 
 // Left-side bushes
 this.drawBush(
@@ -739,10 +759,19 @@ private drawBush(
   ctx.scale(s, s)
 
   // Bush shadow
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.15)'
-  ctx.beginPath()
-  ctx.ellipse(0, 8, 35, 9, 0, 0, Math.PI * 2)
-  ctx.fill()
+ // Bush shadow
+ctx.save()
+ctx.fillStyle = 'rgba(0, 0, 0, 0.22)'
+ctx.shadowColor = 'rgba(0, 0, 0, 0.3)'
+ctx.shadowBlur = 8
+ctx.shadowOffsetX = 3
+ctx.shadowOffsetY = 5
+
+ctx.beginPath()
+ctx.ellipse(2, 8, 36, 10, 0, 0, Math.PI * 2)
+ctx.fill()
+
+ctx.restore()
 
   // Back leaves
   ctx.fillStyle = '#315c35'
