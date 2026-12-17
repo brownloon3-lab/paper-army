@@ -24,6 +24,8 @@ type GameToolbarProps = {
   onMuteToggle: () => void
   onStartWar: () => void
   onOpenArmy: () => void
+  onOpenTutorial: () => void
+  onOpenSettings: () => void
 }
 
 type ToolButtonProps = {
@@ -72,30 +74,37 @@ export function GameToolbar({
   onMuteToggle,
   onStartWar,
   onOpenArmy,
+  onOpenTutorial,
+  onOpenSettings,
 }: GameToolbarProps) {
   return (
     <nav className="game-toolbar" aria-label="Battlefield tools">
       <div className="toolbar-group">
         <span className="toolbar-title">Draw</span>
 
-        <ToolButton
+        {/* <ToolButton
           label="Pencil"
           icon="✎"
           active={tool === 'pencil'}
           onClick={() => onToolChange('pencil')}
-        />
+        /> */}
 
-        <ToolButton
+        {/* <ToolButton
           label="Eraser"
           icon="◫"
           active={tool === 'eraser'}
           onClick={() => onToolChange('eraser')}
-        />
+        /> */}
 
         <ToolButton
           label="Army"
           icon="⚔"
           onClick={onOpenArmy}
+        />
+        <ToolButton
+          label="Drawing Guide"
+          icon="?"
+          onClick={onOpenTutorial}
         />
       </div>
 
@@ -149,6 +158,11 @@ export function GameToolbar({
         icon={isMuted ? '♪×' : '♪'}
         active={isMuted}
         onClick={onMuteToggle}
+      />
+      <ToolButton
+        label="Settings"
+        icon="⚙"
+        onClick={onOpenSettings}
       />
     </nav>
   )

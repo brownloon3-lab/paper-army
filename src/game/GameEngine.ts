@@ -10,6 +10,7 @@ import { Soldier } from './Soldier'
 import { SOLDIER_CONFIG } from './soldierConfig'
 import { ENEMY_REWARD } from './economyConfig'
 import { BOSS_WAVE, WAVE_CONFIG } from './waveConfig'
+import { BATTLEFIELD_WORLD_SIZE } from './types'
 import type {
   BattlefieldSize,
   Point,
@@ -21,6 +22,7 @@ import type {
   GameState,
   CoinReward,
   InkReward,
+  EnemyType,
 } from './types'
 
 type Projectile = {
@@ -31,6 +33,13 @@ type Projectile = {
   team: 'friendly' | 'enemy'
   stuckTimer: number
   kind?: 'arrow' | 'fire-arrow' | 'base-arrow'
+}
+
+type SoldierGateRoute = {
+  points: Point[]
+  nextIndex: number
+  width: number
+  height: number
 }
 
 export type Fence = {
@@ -45,6 +54,96 @@ export type Fence = {
   fadeTimer: number
   destructionTimer: number
 }
+
+export type DeveloperDebugOption =
+  | 'movementPaths'
+  | 'attackRanges'
+  | 'detectionRanges'
+  | 'targetLines'
+  | 'formationPositions'
+  | 'collisionBounds'
+  | 'baseDetection'
+  | 'fenceBounds'
+
+export type DeveloperSoldierInfo = {
+  id: number
+  type: SoldierType
+  health: number
+  maxHealth: number
+  level: null
+  damage: number
+  speed: number
+  attackInterval: number
+  attackRange: number
+  state: string
+  behavior: string
+  targetId: number | null
+  target: string | null
+  x: number
+  y: number
+  formationX: number
+  formationY: number
+}
+
+export type DeveloperEnemyInfo = {
+  id: number
+  type: EnemyType
+  health: number
+  maxHealth: number
+  damage: number
+  speed: number
+  attackInterval: number
+  attackRange: number
+  state: string
+  targetId: number | null
+  target: string | null
+  x: number
+  y: number
+}
+
+export type DeveloperFenceInfo = {
+  id: number
+  kind: Fence['kind']
+  isBoundary: boolean
+  health: number
+  maxHealth: number
+  x: number
+  y: number
+}
+
+export type DeveloperSnapshot = {
+  status: GameState
+  wave: number
+  fps: number
+  coins: number
+  ink: number
+  maxInk: number
+  baseHealth: number
+  maxBaseHealth: number
+  soldiers: DeveloperSoldierInfo[]
+  enemies: DeveloperEnemyInfo[]
+  fences: DeveloperFenceInfo[]
+  unlockedSoldiers: SoldierType[]
+  tower: {
+    status: import('./ArcherTower').ArcherTowerStatus
+    health: number
+    maxHealth: number
+    range: number
+    damage: number
+  }
+  unlimitedCoins: boolean
+  unlimitedInk: boolean
+  gateMode: 'automatic' | 'open' | 'closed'
+  automaticTargeting: boolean
+  formationEnabled: boolean
+  enemiesFrozen: boolean
+  enemyAIEnabled: boolean
+  debugOptions: Record<DeveloperDebugOption, boolean>
+}
+
+type DeveloperSoldierOrder =
+  | { kind: 'move'; target: Point }
+  | { kind: 'attack'; target: Enemy }
 
 const BASE_HEALTH = 500
 const MAX_SOLDIERS = 24
@@ -81,6 +180,7 @@ export class GameEngine {
   private readonly fences: Fence[] = []
   private readonly gatePassers = new Set<Soldier>()
   private readonly gateLaneOffsets = new Map<Soldier, number>()
+  private readonly soldierGateRoutes = new Map<Soldier, SoldierGateRoute>()
   private gateOpenProgress = 0
   private readonly recognizedSketches = new Map<Stroke, number>()
   private preview: {
@@ -93,7 +193,6 @@ export class GameEngine {
   private selectedSoldier: SoldierType = 'swordsman'
   private activeStroke: Stroke | null = null
   private pixelRatio = 1
-  private lastSize: BattlefieldSize | null = null
   private readonly canvas: HTMLCanvasElement
   private animationFrame: number | null = null
   private previousFrameTime = 0
@@ -120,6 +219,37 @@ export class GameEngine {
   private readonly onCoinReward: (reward: CoinReward) => void
   private readonly onInkReward: (reward: InkReward) => void
   private readonly enemyTargets = new Map<Enemy, import('./types').EnemyTarget>()
+  private readonly developerEntityIds = new WeakMap<object, number>()
+  private nextDeveloperEntityId = 1
+  private readonly soldierTargets = new Map<
+    Soldier,
+    Soldier | Enemy | ArcherTower
+  >()
+  private readonly soldierMovementTargets = new Map<Soldier, Point>()
+  private readonly enemyMovementTargets = new Map<Enemy, Point>()
+  private readonly developerSoldierOrders = new Map<
+    Soldier,
+    DeveloperSoldierOrder
+  >()
+  private readonly developerDebugOptions: Record<DeveloperDebugOption, boolean> = {
+    movementPaths: false,
+    attackRanges: false,
+    detectionRanges: false,
+    targetLines: false,
+    formationPositions: false,
+    collisionBounds: false,
+    baseDetection: false,
+    fenceBounds: false,
+  }
+  private developerMode = false
+  private unlimitedCoins = false
+  private unlimitedInk = false
+  private automaticTargeting = true
+  private formationEnabled = true
+  private enemiesFrozen = false
+  private enemyAIEnabled = true
+  private gateOverride: boolean | null = null
+  private currentFps = 0
   private readonly archerTower = new ArcherTower()
   private archerTowerStatus: import('./ArcherTower').ArcherTowerStatus =
     'not-purchased'
@@ -150,7 +280,7 @@ export class GameEngine {
   purchaseSoldier(type: SoldierType): boolean {
     if (this.unlockedSoldiers.has(type)) return false
     const price = SOLDIER_CONFIG[type].purchasePrice
-    if (this.coins < price) {
+    if (!this.unlimitedCoins && this.coins < price) {
       this.onDrawingFeedback({
         status: 'unaffordable',
         message: `${type.replace('-', ' ')} needs ${price} coins.`,
@@ -158,7 +288,7 @@ export class GameEngine {
       return false
     }
 
-    this.coins -= price
+    if (!this.unlimitedCoins) this.coins -= price
     this.unlockedSoldiers.add(type)
     this.selectedSoldier = type
     this.onDrawingFeedback({
@@ -175,7 +305,7 @@ export class GameEngine {
 
   purchaseArcherTower(): boolean {
     if (this.archerTowerStatus === 'active') return false
-    if (this.coins < ARCHER_TOWER_PRICE) {
+    if (!this.unlimitedCoins && this.coins < ARCHER_TOWER_PRICE) {
       this.onDrawingFeedback({
         status: 'unaffordable',
         message: `The Archer Tower needs ${ARCHER_TOWER_PRICE} coins.`,
@@ -183,7 +313,7 @@ export class GameEngine {
       return false
     }
 
-    this.coins -= ARCHER_TOWER_PRICE
+    if (!this.unlimitedCoins) this.coins -= ARCHER_TOWER_PRICE
     this.archerTowerStatus = 'active'
     this.archerTower.health = this.archerTower.maxHealth
     this.archerTower.alive = true
@@ -218,6 +348,718 @@ export class GameEngine {
       this.previousFrameTime = performance.now()
       this.scheduleUpdate()
     }
+  }
+
+  setDeveloperMode(enabled: boolean): void {
+    this.developerMode = enabled
+    if (!enabled) {
+      this.unlimitedCoins = false
+      this.unlimitedInk = false
+      this.automaticTargeting = true
+      this.formationEnabled = true
+      this.enemiesFrozen = false
+      this.enemyAIEnabled = true
+      this.gateOverride = null
+      this.developerSoldierOrders.clear()
+      this.soldierTargets.clear()
+      this.soldierMovementTargets.clear()
+      this.enemyMovementTargets.clear()
+      for (const option of Object.keys(this.developerDebugOptions) as DeveloperDebugOption[]) {
+        this.developerDebugOptions[option] = false
+      }
+    }
+    this.render()
+  }
+
+  getDeveloperSnapshot(): DeveloperSnapshot | null {
+    if (!this.developerMode) return null
+
+    return {
+      status: this.status,
+      wave: Math.min(this.waveIndex + 1, WAVE_CONFIG.length + 1),
+      fps: this.currentFps,
+      coins: this.coins,
+      ink: this.ink,
+      maxInk: MAX_INK,
+      baseHealth: this.baseHealth,
+      maxBaseHealth: BASE_HEALTH,
+      soldiers: this.soldiers.map((soldier) => {
+        const order = this.developerSoldierOrders.get(soldier)
+        const target = this.soldierTargets.get(soldier) ?? null
+        const targetInfo = this.getDeveloperTargetInfo(target)
+        return {
+          id: this.getDeveloperId(soldier),
+          type: soldier.type,
+          health: soldier.health,
+          maxHealth: soldier.stats.health,
+          level: null,
+          damage: soldier.stats.damage,
+          speed: soldier.stats.speed,
+          attackInterval: soldier.stats.attackInterval,
+          attackRange: soldier.stats.range,
+          state: soldier.state,
+          behavior: order?.kind ?? soldier.state,
+          targetId: targetInfo.id,
+          target: targetInfo.label,
+          x: soldier.x,
+          y: soldier.y,
+          formationX: soldier.formationX,
+          formationY: soldier.formationY,
+        }
+      }),
+      enemies: this.enemies.map((enemy) => {
+        const target = this.enemyTargets.get(enemy)
+        const targetInfo = this.getDeveloperTargetInfo(
+          target?.kind === 'base' ? null : target?.target ?? null,
+          target?.kind === 'base' ? 'Base' : null,
+        )
+        return {
+          id: this.getDeveloperId(enemy),
+          type: enemy.type,
+          health: enemy.health,
+          maxHealth: enemy.stats.health,
+          damage: enemy.stats.damage,
+          speed: enemy.stats.speed,
+          attackInterval: enemy.stats.attackInterval,
+          attackRange: enemy.stats.range,
+          state: enemy.state,
+          targetId: targetInfo.id,
+          target: targetInfo.label,
+          x: enemy.x,
+          y: enemy.y,
+        }
+      }),
+      fences: this.fences.map((fence) => ({
+        id: this.getDeveloperId(fence),
+        kind: fence.kind,
+        isBoundary: Boolean(fence.isBoundary),
+        health: fence.health,
+        maxHealth: fence.maxHealth,
+        x: fence.x,
+        y: fence.y,
+      })),
+      unlockedSoldiers: [...this.unlockedSoldiers],
+      tower: {
+        status: this.archerTowerStatus,
+        health: this.archerTower.health,
+        maxHealth: this.archerTower.maxHealth,
+        range: this.archerTower.range,
+        damage: this.archerTower.damage,
+      },
+      unlimitedCoins: this.unlimitedCoins,
+      unlimitedInk: this.unlimitedInk,
+      gateMode:
+        this.gateOverride === null
+          ? 'automatic'
+          : this.gateOverride
+            ? 'open'
+            : 'closed',
+      automaticTargeting: this.automaticTargeting,
+      formationEnabled: this.formationEnabled,
+      enemiesFrozen: this.enemiesFrozen,
+      enemyAIEnabled: this.enemyAIEnabled,
+      debugOptions: { ...this.developerDebugOptions },
+    }
+  }
+
+  developerSetCoins(amount: number): void {
+    if (!this.developerMode || !Number.isFinite(amount)) return
+    this.coins = Math.max(0, Math.floor(amount))
+    this.refreshDeveloperState()
+  }
+
+  developerAddCoins(amount: number): void {
+    if (!this.developerMode || !Number.isFinite(amount)) return
+    this.coins = Math.max(0, this.coins + Math.floor(amount))
+    this.refreshDeveloperState()
+  }
+
+  developerSetInk(amount: number): void {
+    if (!this.developerMode || !Number.isFinite(amount)) return
+    this.ink = Math.max(0, Math.floor(amount))
+    this.refreshDeveloperState()
+  }
+
+  developerAddInk(amount: number): void {
+    if (!this.developerMode || !Number.isFinite(amount)) return
+    this.ink = Math.max(0, this.ink + Math.floor(amount))
+    this.refreshDeveloperState()
+  }
+
+  developerSetUnlimitedCoins(enabled: boolean): void {
+    if (!this.developerMode) return
+    this.unlimitedCoins = enabled
+    this.refreshDeveloperState()
+  }
+
+  developerSetUnlimitedInk(enabled: boolean): void {
+    if (!this.developerMode) return
+    this.unlimitedInk = enabled
+    this.refreshDeveloperState()
+  }
+
+  developerResetResources(): void {
+    if (!this.developerMode) return
+    this.coins = INITIAL_COINS
+    this.ink = INITIAL_INK
+    this.unlimitedCoins = false
+    this.unlimitedInk = false
+    this.refreshDeveloperState()
+  }
+
+  developerUnlockAllSoldiers(): void {
+    if (!this.developerMode) return
+    for (const type of Object.keys(SOLDIER_CONFIG) as SoldierType[]) {
+      this.unlockedSoldiers.add(type)
+    }
+    this.refreshDeveloperState()
+  }
+
+  developerDeploySoldier(
+    type: SoldierType,
+    count = 1,
+    includeLocked = false,
+  ): number {
+    if (!this.developerMode || !Number.isFinite(count)) return 0
+    if (!includeLocked && !this.unlockedSoldiers.has(type)) return 0
+    const size = this.getSize()
+    const amount = Math.max(0, Math.min(100, Math.floor(count)))
+    if (amount === 0) return 0
+    if (includeLocked) this.unlockedSoldiers.add(type)
+    for (let index = 0; index < amount; index += 1) {
+      this.spawnSoldier(size, type)
+      if (this.status === 'menu') {
+        const soldier = this.soldiers[this.soldiers.length - 1]
+        if (soldier) soldier.spawnProgress = 1
+      }
+    }
+    this.refreshDeveloperState()
+    return amount
+  }
+
+  developerDeployAllUnlocked(countEach = 1): number {
+    if (!this.developerMode || !Number.isFinite(countEach)) return 0
+    let deployed = 0
+    for (const type of this.unlockedSoldiers) {
+      deployed += this.developerDeploySoldier(type, countEach)
+    }
+    return deployed
+  }
+
+  developerDeployAllTypes(countEach = 1): number {
+    if (!this.developerMode || !Number.isFinite(countEach)) return 0
+    this.developerUnlockAllSoldiers()
+    let deployed = 0
+    for (const type of Object.keys(SOLDIER_CONFIG) as SoldierType[]) {
+      deployed += this.developerDeploySoldier(type, countEach, true)
+    }
+    return deployed
+  }
+
+  developerRemoveAllSoldiers(): void {
+    if (!this.developerMode) return
+    for (const soldier of this.soldiers) soldier.alive = false
+    this.soldiers.length = 0
+    this.projectiles.splice(
+      0,
+      this.projectiles.length,
+      ...this.projectiles.filter(
+        (projectile) => !(projectile.target instanceof Soldier),
+      ),
+    )
+    this.gatePassers.clear()
+    this.gateLaneOffsets.clear()
+    this.soldierGateRoutes.clear()
+    this.developerSoldierOrders.clear()
+    this.soldierTargets.clear()
+    this.soldierMovementTargets.clear()
+    this.refreshDeveloperState()
+  }
+
+  developerHealAllSoldiers(): void {
+    if (!this.developerMode) return
+    for (const soldier of this.soldiers) {
+      if (!soldier.alive) continue
+      soldier.health = soldier.stats.health
+      soldier.state = 'walking'
+      soldier.defeatTimer = 0
+    }
+    this.refreshDeveloperState()
+  }
+
+  developerReviveDefeatedSoldiers(): void {
+    if (!this.developerMode) return
+    for (const soldier of this.soldiers) {
+      if (soldier.alive) continue
+      soldier.alive = true
+      soldier.health = soldier.stats.health
+      soldier.state = 'walking'
+      soldier.defeatTimer = 0
+      soldier.animationTime = 0
+    }
+    this.refreshDeveloperState()
+  }
+
+  developerForceAttack(soldierId: number, enemyId: number): boolean {
+    if (!this.developerMode) return false
+    const soldier = this.soldiers.find(
+      (candidate) =>
+        candidate.alive && this.getDeveloperId(candidate) === soldierId,
+    )
+    const enemy = this.enemies.find(
+      (candidate) =>
+        candidate.alive && this.getDeveloperId(candidate) === enemyId,
+    )
+    if (!soldier || !enemy || soldier.stats.damage <= 0) return false
+    this.developerSoldierOrders.set(soldier, { kind: 'attack', target: enemy })
+    this.soldierTargets.set(soldier, enemy)
+    this.refreshDeveloperState()
+    return true
+  }
+
+  developerForceMove(soldierId: number, x: number, y: number): boolean {
+    if (
+      !this.developerMode ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y)
+    ) {
+      return false
+    }
+    const soldier = this.soldiers.find(
+      (candidate) =>
+        candidate.alive && this.getDeveloperId(candidate) === soldierId,
+    )
+    if (!soldier) return false
+    const size = this.getSize()
+    const radius = soldier.radius * Math.min(size.width / 900, size.height / 560)
+    this.developerSoldierOrders.set(soldier, {
+      kind: 'move',
+      target: {
+        x: Math.max(radius, Math.min(size.width - radius, x)),
+        y: Math.max(radius, Math.min(size.height - radius, y)),
+      },
+    })
+    this.refreshDeveloperState()
+    return true
+  }
+
+  developerResetSoldierBehavior(soldierId: number): void {
+    if (!this.developerMode) return
+    const soldier = this.soldiers.find(
+      (candidate) => this.getDeveloperId(candidate) === soldierId,
+    )
+    if (!soldier) return
+    this.developerSoldierOrders.delete(soldier)
+    this.soldierTargets.delete(soldier)
+    this.soldierMovementTargets.delete(soldier)
+    soldier.state = 'walking'
+    this.refreshDeveloperState()
+  }
+
+  developerSetAutomaticTargeting(enabled: boolean): void {
+    if (!this.developerMode) return
+    this.automaticTargeting = enabled
+    this.refreshDeveloperState()
+  }
+
+  developerSetFormationEnabled(enabled: boolean): void {
+    if (!this.developerMode) return
+    this.formationEnabled = enabled
+    this.refreshDeveloperState()
+  }
+
+  developerSetDebugOption(
+    option: DeveloperDebugOption,
+    enabled: boolean,
+  ): void {
+    if (!this.developerMode) return
+    this.developerDebugOptions[option] = enabled
+    this.render()
+  }
+
+  developerSpawnEnemies(type: EnemyType, count = 1): number {
+    if (!this.developerMode || !Number.isFinite(count)) return 0
+    const amount = Math.max(0, Math.min(100, Math.floor(count)))
+    if (amount === 0) return 0
+    const size = this.getSize()
+    const scale = Math.min(size.width / 900, size.height / 560)
+    const wave =
+      this.status === 'boss-battle'
+        ? BOSS_WAVE
+        : WAVE_CONFIG[this.waveIndex] ?? WAVE_CONFIG[0]!
+    for (let index = 0; index < amount; index += 1) {
+      const lane = (this.enemies.length + index) % 3
+      const spawnY = size.height * (0.25 + lane * 0.225)
+      const radius = 18 * (type === 'boss' ? 2.1 : 1) * scale
+      const enemy = new Enemy(
+        type,
+        size.width - radius * 1.2,
+        spawnY,
+        this.waveIndex,
+        type === 'boss' ? 1 : wave.healthMultiplier,
+        type === 'boss' ? 1 : wave.damageMultiplier,
+        type === 'boss' ? 1 : wave.speedMultiplier,
+      )
+      this.enemies.push(enemy)
+      if (type === 'boss') {
+        this.bossHealth = enemy.health
+        this.bossMaxHealth = enemy.stats.health
+      }
+    }
+    this.refreshDeveloperState()
+    return amount
+  }
+
+  developerRemoveAllEnemies(): void {
+    if (!this.developerMode) return
+    for (const enemy of this.enemies) enemy.alive = false
+    this.enemies.length = 0
+    this.enemyTargets.clear()
+    this.enemyMovementTargets.clear()
+    this.projectiles.splice(
+      0,
+      this.projectiles.length,
+      ...this.projectiles.filter(
+        (projectile) => !(projectile.target instanceof Enemy),
+      ),
+    )
+    this.bossHealth = 0
+    this.bossMaxHealth = 0
+    this.refreshDeveloperState()
+  }
+
+  developerSetEnemyHealth(enemyId: number, health: number): void {
+    if (!this.developerMode || !Number.isFinite(health)) return
+    const enemy = this.enemies.find(
+      (candidate) => this.getDeveloperId(candidate) === enemyId,
+    )
+    if (!enemy) return
+    enemy.health = Math.max(0, Math.min(enemy.stats.health, health))
+    enemy.alive = enemy.health > 0
+    enemy.state = enemy.alive ? 'walking' : 'defeated'
+    enemy.defeatTimer = 0
+    if (enemy.type === 'boss') this.bossHealth = enemy.health
+    this.refreshDeveloperState()
+  }
+
+  developerSetEnemiesFrozen(frozen: boolean): void {
+    if (!this.developerMode) return
+    this.enemiesFrozen = frozen
+    this.refreshDeveloperState()
+  }
+
+  developerSetEnemyAIEnabled(enabled: boolean): void {
+    if (!this.developerMode) return
+    this.enemyAIEnabled = enabled
+    this.refreshDeveloperState()
+  }
+
+  developerSetBaseHealth(health: number): void {
+    if (!this.developerMode || !Number.isFinite(health)) return
+    this.baseHealth = Math.max(0, Math.min(BASE_HEALTH, health))
+    if (this.baseHealth > 0 && this.status === 'defeat') {
+      this.baseHealth = Math.max(1, this.baseHealth)
+    }
+    if (this.baseHealth === 0) this.finishWar('defeat')
+    else this.refreshDeveloperState()
+  }
+
+  developerDamageBase(amount: number): void {
+    if (!this.developerMode || !Number.isFinite(amount)) return
+    this.developerSetBaseHealth(this.baseHealth - Math.max(0, amount))
+    this.baseDamageCooldown = 0
+    this.base.hit()
+  }
+
+  developerHealBase(): void {
+    if (!this.developerMode) return
+    this.baseHealth = BASE_HEALTH
+    this.base.regenerate()
+    this.refreshDeveloperState()
+  }
+
+  developerSpawnFence(): void {
+    if (!this.developerMode) return
+    const size = this.getSize()
+    this.fences.push({
+      kind: 'fence',
+      x: size.width * 0.48,
+      y: size.height * 0.77,
+      health: FENCE_HEALTH,
+      maxHealth: FENCE_HEALTH,
+      animationTime: 0,
+      repairTimer: 0,
+      fadeTimer: 0,
+      destructionTimer: 0,
+    })
+    this.refreshDeveloperState()
+  }
+
+  developerRemoveFences(): void {
+    if (!this.developerMode) return
+    this.fences.splice(
+      0,
+      this.fences.length,
+      ...this.fences.filter((fence) => fence.isBoundary),
+    )
+    this.refreshDeveloperState()
+  }
+
+  developerSetFenceHealth(fenceId: number, health: number): void {
+    if (!this.developerMode || !Number.isFinite(health)) return
+    const fence = this.fences.find(
+      (candidate) => this.getDeveloperId(candidate) === fenceId,
+    )
+    if (!fence) return
+    fence.health = Math.max(0, Math.min(fence.maxHealth, health))
+    fence.fadeTimer = 0
+    fence.destructionTimer = 0
+    this.refreshDeveloperState()
+  }
+
+  developerSetAllFencesHealth(health: number): void {
+    if (!this.developerMode || !Number.isFinite(health)) return
+    for (const fence of this.fences) {
+      fence.health = Math.max(0, Math.min(fence.maxHealth, health))
+      fence.fadeTimer = 0
+      fence.destructionTimer = 0
+    }
+    this.refreshDeveloperState()
+  }
+
+  developerSetGateOpen(open: boolean | null): void {
+    if (!this.developerMode) return
+    this.gateOverride = open
+    this.refreshDeveloperState()
+  }
+
+  developerSetTowerActive(active: boolean): void {
+    if (!this.developerMode) return
+    if (active) {
+      this.archerTowerStatus = 'active'
+      this.archerTower.health = this.archerTower.maxHealth
+      this.archerTower.alive = true
+      this.archerTower.shotTimer = 0
+      this.archerTower.animationTime = 0
+      this.archerTower.destructionTimer = 0
+    } else {
+      this.archerTowerStatus = 'not-purchased'
+      this.archerTower.health = this.archerTower.maxHealth
+      this.archerTower.alive = true
+    }
+    this.refreshDeveloperState()
+  }
+
+  developerSetTowerHealth(health: number): void {
+    if (!this.developerMode || !Number.isFinite(health)) return
+    this.archerTower.health = Math.max(
+      0,
+      Math.min(this.archerTower.maxHealth, health),
+    )
+    this.archerTower.alive = this.archerTower.health > 0
+    this.archerTowerStatus = this.archerTower.alive ? 'active' : 'destroyed'
+    this.archerTower.destructionTimer = 0
+    this.refreshDeveloperState()
+  }
+
+  developerStartWar(): void {
+    if (!this.developerMode) return
+    if (this.status === 'menu') this.startWar()
+    else if (this.status === 'victory' || this.status === 'defeat') {
+      this.developerRestartCurrentWave()
+    }
+  }
+
+  developerSetPaused(paused: boolean): void {
+    if (!this.developerMode) return
+    this.setPaused(paused)
+  }
+
+  developerCompleteCurrentWave(): void {
+    if (!this.developerMode) return
+    if (this.status === 'menu') this.startWar()
+    const wasPaused = this.status === 'paused'
+    if (wasPaused) this.status = this.pausedFrom
+    if (this.status === 'boss-battle') {
+      this.finishWar('victory')
+      return
+    }
+    if (this.status !== 'preparation' && this.status !== 'wave-active') return
+    const wave = WAVE_CONFIG[this.waveIndex]
+    if (!wave) return
+    this.status = 'wave-active'
+    this.spawnedInWave = wave.enemyCount
+    for (const enemy of this.enemies) {
+      enemy.alive = false
+      enemy.state = 'defeated'
+      enemy.defeatTimer = 1
+    }
+    this.enemies.length = 0
+    this.enemyTargets.clear()
+    this.projectiles.splice(
+      0,
+      this.projectiles.length,
+      ...this.projectiles.filter(
+        (projectile) => !(projectile.target instanceof Enemy),
+      ),
+    )
+    this.checkWaveProgress()
+    this.preserveDeveloperPause(wasPaused)
+    this.refreshDeveloperState()
+  }
+
+  developerSkipWave(): void {
+    if (!this.developerMode) return
+    if (this.status === 'menu') this.startWar()
+    const wasPaused = this.status === 'paused'
+    if (wasPaused) this.status = this.pausedFrom
+    if (this.status === 'boss-battle') {
+      this.finishWar('victory')
+      return
+    }
+    if (this.status === 'victory' || this.status === 'defeat') return
+    this.waveIndex = Math.min(this.waveIndex + 1, WAVE_CONFIG.length)
+    this.spawnedInWave = 0
+    this.enemies.length = 0
+    this.enemyTargets.clear()
+    this.projectiles.splice(
+      0,
+      this.projectiles.length,
+      ...this.projectiles.filter(
+        (projectile) => !(projectile.target instanceof Enemy),
+      ),
+    )
+    this.status =
+      this.waveIndex >= WAVE_CONFIG.length ? 'boss-battle' : 'preparation'
+    this.preparationTimer =
+      this.status === 'preparation'
+        ? WAVE_CONFIG[this.waveIndex]?.preparationSeconds ?? 0
+        : 0
+    this.preserveDeveloperPause(wasPaused)
+    this.refreshDeveloperState()
+  }
+
+  developerTriggerBossBattle(): void {
+    if (!this.developerMode) return
+    const wasPaused = this.status === 'paused'
+    if (wasPaused) this.status = this.pausedFrom
+    for (const enemy of this.enemies) enemy.alive = false
+    this.waveIndex = WAVE_CONFIG.length
+    this.spawnedInWave = 0
+    this.enemies.length = 0
+    this.enemyTargets.clear()
+    this.enemyMovementTargets.clear()
+    this.projectiles.splice(
+      0,
+      this.projectiles.length,
+      ...this.projectiles.filter(
+        (projectile) => !(projectile.target instanceof Enemy),
+      ),
+    )
+    this.status = 'boss-battle'
+    this.developerSpawnEnemies('boss', 1)
+    this.spawnedInWave = 1
+    this.preserveDeveloperPause(wasPaused)
+    this.refreshDeveloperState()
+  }
+
+  developerForceVictory(): void {
+    if (!this.developerMode) return
+    this.finishWar('victory')
+  }
+
+  developerForceDefeat(): void {
+    if (!this.developerMode) return
+    this.baseHealth = 0
+    this.finishWar('defeat')
+  }
+
+  developerRestartCurrentWave(): void {
+    if (!this.developerMode) return
+    const wasPaused = this.status === 'paused'
+    if (wasPaused) this.status = this.pausedFrom
+    this.enemies.length = 0
+    this.enemyTargets.clear()
+    this.projectiles.splice(
+      0,
+      this.projectiles.length,
+      ...this.projectiles.filter(
+        (projectile) => !(projectile.target instanceof Enemy),
+      ),
+    )
+    this.waveIndex = Math.min(this.waveIndex, WAVE_CONFIG.length)
+    this.spawnedInWave = 0
+    this.enemySpawnTimer = 0
+    this.preparationTimer =
+      this.waveIndex < WAVE_CONFIG.length
+        ? WAVE_CONFIG[this.waveIndex]?.preparationSeconds ?? 0
+        : 0
+    this.status =
+      this.waveIndex >= WAVE_CONFIG.length ? 'boss-battle' : 'preparation'
+    this.preserveDeveloperPause(wasPaused)
+    this.refreshDeveloperState()
+  }
+
+  developerResetGame(): void {
+    if (!this.developerMode) return
+    this.dispose()
+    this.resetGame()
+    this.render()
+    this.scheduleUpdate()
+  }
+
+  private getDeveloperId(entity: object): number {
+    const current = this.developerEntityIds.get(entity)
+    if (current !== undefined) return current
+    const next = this.nextDeveloperEntityId
+    this.nextDeveloperEntityId += 1
+    this.developerEntityIds.set(entity, next)
+    return next
+  }
+
+  private getDeveloperTargetInfo(
+    target: object | null,
+    fallbackLabel: string | null = null,
+  ): { id: number | null; label: string | null } {
+    if (!target) return { id: null, label: fallbackLabel }
+    if (target instanceof Soldier) {
+      const id = this.getDeveloperId(target)
+      return { id, label: `${target.type} #${id}` }
+    }
+    if (target instanceof Enemy) {
+      const id = this.getDeveloperId(target)
+      return { id, label: `${target.type} #${id}` }
+    }
+    if (target instanceof ArcherTower) {
+      const id = this.getDeveloperId(target)
+      return { id, label: `Archer tower #${id}` }
+    }
+    const fence = this.fences.find((candidate) => candidate === target)
+    if (fence) {
+      const id = this.getDeveloperId(fence)
+      return { id, label: `${fence.kind} #${id}` }
+    }
+    return { id: null, label: fallbackLabel ?? 'Unknown target' }
+  }
+
+  private refreshDeveloperState(): void {
+    this.emitWarUpdate()
+    this.render()
+    this.scheduleUpdate()
+  }
+
+  private preserveDeveloperPause(wasPaused: boolean): void {
+    if (
+      !wasPaused ||
+      this.status === 'paused' ||
+      this.status === 'victory' ||
+      this.status === 'defeat'
+    ) {
+      return
+    }
+    this.pausedFrom = this.status
+    this.status = 'paused'
+    this.emitWarUpdate()
   }
 
   restart(): void {
@@ -255,30 +1097,21 @@ export class GameEngine {
   }
 
   resize(): BattlefieldSize {
-    const bounds = this.canvas.getBoundingClientRect()
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
-    const width = Math.max(1, Math.round(bounds.width))
-    const height = Math.max(1, Math.round(bounds.height))
-    const size = { width, height }
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
+    const { width, height } = BATTLEFIELD_WORLD_SIZE
+    const bitmapWidth = Math.round(width * pixelRatio)
+    const bitmapHeight = Math.round(height * pixelRatio)
     if (
-      this.lastSize &&
-      (this.lastSize.width !== width || this.lastSize.height !== height)
-    ) {
-      this.rescaleWorld(this.lastSize, size)
-    }
-    this.lastSize = size
-
-    const bitmapWidth = Math.round(width * this.pixelRatio)
-    const bitmapHeight = Math.round(height * this.pixelRatio)
-    if (
+      pixelRatio === this.pixelRatio &&
       this.canvas.width === bitmapWidth &&
       this.canvas.height === bitmapHeight &&
       this.drawingLayer.width === bitmapWidth &&
       this.drawingLayer.height === bitmapHeight
     ) {
-      return size
+      return this.getSize()
     }
 
+    this.pixelRatio = pixelRatio
     this.canvas.width = bitmapWidth
     this.canvas.height = bitmapHeight
     this.drawingLayer.width = this.canvas.width
@@ -292,53 +1125,7 @@ export class GameEngine {
     this.render()
     this.scheduleUpdate()
 
-    return size
-  }
-
-  private rescaleWorld(
-    previousSize: BattlefieldSize,
-    nextSize: BattlefieldSize,
-  ): void {
-    const scaleX = nextSize.width / previousSize.width
-    const scaleY = nextSize.height / previousSize.height
-    const scalePosition = (position: Point) => {
-      position.x *= scaleX
-      position.y *= scaleY
-    }
-
-    for (const soldier of this.soldiers) {
-      soldier.x *= scaleX
-      soldier.y *= scaleY
-      soldier.formationX *= scaleX
-      soldier.formationY *= scaleY
-    }
-    for (const enemy of this.enemies) {
-      enemy.x *= scaleX
-      enemy.y *= scaleY
-    }
-    for (const projectile of this.projectiles) {
-      projectile.x *= scaleX
-      projectile.y *= scaleY
-    }
-    for (const fence of this.fences) {
-      if (fence.isBoundary) continue
-      fence.x *= scaleX
-      fence.y *= scaleY
-    }
-    for (const stroke of this.strokes) {
-      stroke.points.forEach(scalePosition)
-    }
-    this.activeStroke?.points.forEach(scalePosition)
-    if (this.preview) {
-      const { soldier } = this.preview
-      soldier.x *= scaleX
-      soldier.y *= scaleY
-      soldier.formationX *= scaleX
-      soldier.formationY *= scaleY
-    }
-    for (const [soldier, offset] of this.gateLaneOffsets) {
-      this.gateLaneOffsets.set(soldier, offset * scaleY)
-    }
+    return this.getSize()
   }
 
   startStroke(point: Point, tool: Tool): void {
@@ -403,6 +1190,7 @@ export class GameEngine {
       }
       if (
         drawing.kind === 'soldier' &&
+        !this.unlimitedInk &&
         this.ink < SOLDIER_CONFIG[drawing.type].inkCost
       ) {
         this.onDrawingFeedback({
@@ -458,7 +1246,10 @@ export class GameEngine {
     }
     this.drawStrokes(size)
     context.drawImage(this.drawingLayer, 0, 0, size.width, size.height)
+    this.drawWarCharacters(context, size)
+    this.base.drawForeground(context, size)
     this.drawWar(context, size)
+    if (this.developerMode) this.drawDeveloperOverlays(context, size)
   }
 
   private readonly update = (time: number): void => {
@@ -467,12 +1258,19 @@ export class GameEngine {
 
     const deltaSeconds = Math.min((time - this.previousFrameTime) / 1000, 0.05)
     this.previousFrameTime = time
+    this.currentFps =
+      deltaSeconds > 0 ? Math.round(1 / deltaSeconds) : this.currentFps
     const size = this.getSize()
     const warActive = this.isWarActive()
 
     this.ensureBoundaryFence(size)
     this.updateGateAnimation(deltaSeconds)
     if (!warActive) {
+      if (this.developerMode && this.status === 'menu') {
+        this.updateSoldiers(deltaSeconds, size)
+        this.updateGatePassers(size)
+        this.removeDefeated()
+      }
       this.base.update(deltaSeconds, size, false)
       this.updateBaseRegeneration(deltaSeconds)
       if (this.archerTowerStatus === 'destroyed') {
@@ -571,10 +1369,18 @@ export class GameEngine {
       if (!soldier.alive) {
         this.gatePassers.delete(soldier)
         this.gateLaneOffsets.delete(soldier)
+        this.soldierGateRoutes.delete(soldier)
       }
     }
 
-    const target = this.gatePassers.size > 0 ? 1 : 0
+    const target =
+      this.gateOverride === null
+        ? this.gatePassers.size > 0
+          ? 1
+          : 0
+        : this.gateOverride
+          ? 1
+          : 0
     const amount = deltaSeconds / GATE_ANIMATION_SECONDS
     this.gateOpenProgress =
       target > this.gateOpenProgress
@@ -592,15 +1398,13 @@ export class GameEngine {
       ) {
         this.gatePassers.delete(soldier)
         this.gateLaneOffsets.delete(soldier)
+        this.soldierGateRoutes.delete(soldier)
       }
     }
   }
 
   private getSize(): BattlefieldSize {
-    return {
-      width: this.canvas.clientWidth,
-      height: this.canvas.clientHeight,
-    }
+    return { ...BATTLEFIELD_WORLD_SIZE }
   }
 
   private startCurrentWave(): void {
@@ -640,9 +1444,24 @@ export class GameEngine {
     this.fences.length = 0
     this.gatePassers.clear()
     this.gateLaneOffsets.clear()
+    this.soldierGateRoutes.clear()
     this.gateOpenProgress = 0
     this.base.resetCamp(this.getSize())
     this.enemyTargets.clear()
+    this.soldierTargets.clear()
+    this.soldierMovementTargets.clear()
+    this.enemyMovementTargets.clear()
+    this.developerSoldierOrders.clear()
+    this.unlimitedCoins = false
+    this.unlimitedInk = false
+    this.automaticTargeting = true
+    this.formationEnabled = true
+    this.enemiesFrozen = false
+    this.enemyAIEnabled = true
+    this.gateOverride = null
+    for (const option of Object.keys(this.developerDebugOptions) as DeveloperDebugOption[]) {
+      this.developerDebugOptions[option] = false
+    }
     this.strokes.length = 0
     this.recognizedSketches.clear()
     this.lastSpawnAt.clear()
@@ -705,13 +1524,17 @@ private spawnEnemy(size: BattlefieldSize): void {
     type: SoldierType,
   ): void {
     const scale = Math.min(size.width / 900, size.height / 560)
-    const groundY = size.height * 0.77
-    const laneOffset = (((this.spawnedSoldiers * 47) % 76) - 38) * scale
+    const gateRoute = this.base.getCampGateRoute(size)
+    const spawnPoint = gateRoute[0] ?? {
+      x: Math.max(88 * scale, size.width * 0.14),
+      y: size.height * 0.77,
+    }
+    const laneOffset = ((this.spawnedSoldiers % 3) - 1) * 10 * scale
 
     const soldier = new Soldier(
       type,
-      Math.max(88 * scale, size.width * 0.14),
-      groundY + laneOffset,
+      spawnPoint.x + laneOffset,
+      spawnPoint.y,
     )
     this.soldiers.push(soldier)
     this.assignFormation(soldier, size)
@@ -719,7 +1542,7 @@ private spawnEnemy(size: BattlefieldSize): void {
       this.gatePassers.add(soldier)
       this.gateLaneOffsets.set(
         soldier,
-        ((this.spawnedSoldiers % 3) - 1) * 40 * scale,
+        ((this.spawnedSoldiers % 3) - 1) * 10 * scale,
       )
     }
     this.spawnedSoldiers += 1
@@ -863,7 +1686,7 @@ private applyDrawing(
     }
   }
 
-  if (drawing.type !== 'ink-farmer') {
+  if (drawing.type !== 'ink-farmer' && !this.unlimitedInk) {
     this.ink -= config.inkCost
   }
 
@@ -913,10 +1736,68 @@ private applyDrawing(
     const scale = Math.min(size.width / 900, size.height / 560)
     for (const soldier of this.soldiers) {
       soldier.update(deltaSeconds)
-      if (!soldier.alive) continue
+      if (!soldier.alive) {
+        this.soldierTargets.delete(soldier)
+        this.soldierMovementTargets.delete(soldier)
+        continue
+      }
+
+      const order = this.developerSoldierOrders.get(soldier)
+      if (order?.kind === 'move') {
+        const distance = Math.hypot(
+          order.target.x - soldier.x,
+          order.target.y - soldier.y,
+        )
+        if (distance <= 4 * scale) {
+          this.developerSoldierOrders.delete(soldier)
+          this.soldierMovementTargets.delete(soldier)
+          continue
+        }
+        this.soldierTargets.delete(soldier)
+        this.moveSoldierToward(
+          soldier,
+          order.target.x,
+          order.target.y,
+          deltaSeconds,
+          size,
+        )
+        continue
+      }
+      if (order?.kind === 'attack') {
+        if (!order.target.alive) {
+          this.developerSoldierOrders.delete(soldier)
+          this.soldierTargets.delete(soldier)
+        } else {
+          this.soldierTargets.set(soldier, order.target)
+          const distance = Math.hypot(
+            order.target.x - soldier.x,
+            order.target.y - soldier.y,
+          )
+          if (distance > soldier.stats.range * scale) {
+            this.moveSoldierToward(
+              soldier,
+              order.target.x,
+              order.target.y,
+              deltaSeconds,
+              size,
+            )
+          } else if (soldier.attackTimer >= soldier.stats.attackInterval) {
+            this.attack(soldier, order.target)
+          }
+          continue
+        }
+      }
 
       if (soldier.type === 'ink-farmer') {
-        soldier.moveTowardFormation(deltaSeconds * scale)
+        if (this.formationEnabled) {
+          this.soldierMovementTargets.set(soldier, {
+            x: soldier.formationX,
+            y: soldier.formationY,
+          })
+          soldier.moveTowardFormation(deltaSeconds * scale)
+        } else {
+          this.soldierMovementTargets.delete(soldier)
+        }
         continue
       }
 
@@ -945,6 +1826,7 @@ private applyDrawing(
 
         if (soldier.medicTarget) {
           const target = soldier.medicTarget
+          this.soldierTargets.set(soldier, target)
           const distance = Math.hypot(
             target.x - soldier.x,
             target.y - soldier.y,
@@ -966,6 +1848,7 @@ private applyDrawing(
             soldier.healingTimer = MEDIC_HEAL_INTERVAL
           }
         } else {
+          this.soldierTargets.delete(soldier)
           const frontline = this.soldiers
           .filter(
             (ally) =>
@@ -983,15 +1866,7 @@ private applyDrawing(
               deltaSeconds,
               size,
             )
-          } else {
-          this.moveSoldierToward(
-            soldier,
-            soldier.formationX,
-            soldier.formationY,
-            deltaSeconds,
-            size,
-          )
-          }
+          } else this.moveSoldierToFormation(soldier, deltaSeconds, size)
         }
         continue
       }
@@ -1066,6 +1941,11 @@ private applyDrawing(
               Math.hypot(right.x - soldier.x, right.y - soldier.y),
           )[0]
         if (nearbyAttacker) {
+          this.soldierTargets.set(soldier, nearbyAttacker)
+        } else {
+          this.soldierTargets.delete(soldier)
+        }
+        if (nearbyAttacker) {
           const supportX = Math.min(
             nearbyAttacker.formationX - 54 * scale,
             nearbyAttacker.x - 54 * scale,
@@ -1078,7 +1958,7 @@ private applyDrawing(
             deltaSeconds,
             size,
           )
-        } else {
+        } else if (this.formationEnabled) {
           const frontline = this.soldiers
             .filter(
               (ally) =>
@@ -1099,16 +1979,14 @@ private applyDrawing(
               deltaSeconds,
               size,
             )
-          } else {
-            this.moveSoldierToward(
-              soldier,
-              soldier.formationX,
-              soldier.formationY,
-              deltaSeconds,
-              size,
-            )
-          }
+          } else this.moveSoldierToFormation(soldier, deltaSeconds, size)
         }
+        continue
+      }
+
+      if (!this.automaticTargeting) {
+        this.soldierTargets.delete(soldier)
+        this.moveSoldierToFormation(soldier, deltaSeconds, size)
         continue
       }
 
@@ -1121,16 +1999,12 @@ private applyDrawing(
         )[0]
 
       if (!target) {
-        this.moveSoldierToward(
-          soldier,
-          soldier.formationX,
-          soldier.formationY,
-          deltaSeconds,
-          size,
-        )
+        this.soldierTargets.delete(soldier)
+        this.moveSoldierToFormation(soldier, deltaSeconds, size)
         continue
       }
 
+      this.soldierTargets.set(soldier, target)
       const distance = Math.hypot(target.x - soldier.x, target.y - soldier.y)
       const defenseActive = this.fences.some((fence) => fence.health > 0)
       if (distance > soldier.stats.range * scale) {
@@ -1146,13 +2020,7 @@ private applyDrawing(
           archerCount <= 5 &&
           archerIndex < 5
         ) {
-          this.moveSoldierToward(
-            soldier,
-            soldier.formationX,
-            soldier.formationY,
-            deltaSeconds,
-            size,
-          )
+          this.moveSoldierToFormation(soldier, deltaSeconds, size)
         } else {
           this.moveSoldierToward(
             soldier,
@@ -1168,6 +2036,21 @@ private applyDrawing(
     }
   }
 
+  private moveSoldierToFormation(
+    soldier: Soldier,
+    deltaSeconds: number,
+    size: BattlefieldSize,
+  ): void {
+    if (!this.formationEnabled) return
+    this.moveSoldierToward(
+      soldier,
+      soldier.formationX,
+      soldier.formationY,
+      deltaSeconds,
+      size,
+    )
+  }
+
   private moveSoldierToward(
     soldier: Soldier,
     targetX: number,
@@ -1175,6 +2058,7 @@ private applyDrawing(
     deltaSeconds: number,
     size: BattlefieldSize,
   ): void {
+    this.soldierMovementTargets.set(soldier, { x: targetX, y: targetY })
     const scale = Math.min(size.width / 900, size.height / 560)
     const wallX = size.width * CAMP_BOUNDARY_X_RATIO
     const radius = soldier.radius * scale
@@ -1183,6 +2067,42 @@ private applyDrawing(
       this.gatePassers.add(soldier)
       const gateY =
         size.height / 2 + (this.gateLaneOffsets.get(soldier) ?? 0)
+
+      let route = this.soldierGateRoutes.get(soldier)
+      if (!route || route.width !== size.width || route.height !== size.height) {
+        const points = this.base.getCampGateRoute(size)
+        let nearestIndex = 0
+        let nearestDistance = Infinity
+        for (let index = 0; index < points.length; index += 1) {
+          const point = points[index]!
+          const distance = Math.hypot(point.x - soldier.x, point.y - soldier.y)
+          if (distance < nearestDistance) {
+            nearestDistance = distance
+            nearestIndex = index
+          }
+        }
+        route = {
+          points,
+          nextIndex: Math.min(nearestIndex + 1, points.length - 1),
+          width: size.width,
+          height: size.height,
+        }
+        this.soldierGateRoutes.set(soldier, route)
+      }
+
+      const lastIndex = route.points.length - 1
+      if (route.nextIndex < lastIndex) {
+        const waypoint = route.points[route.nextIndex]!
+        soldier.moveToward(waypoint.x, waypoint.y, deltaSeconds * scale)
+        if (
+          Math.hypot(waypoint.x - soldier.x, waypoint.y - soldier.y) <
+          4 * scale
+        ) {
+          route.nextIndex += 1
+        }
+        return
+      }
+
       const openingHalfHeight = Math.max(
         0,
         GATE_HEIGHT * scale / 2 - radius,
@@ -1197,22 +2117,33 @@ private applyDrawing(
           deltaSeconds * scale,
         )
       } else {
-          soldier.moveToward(
-            wallX + radius + 4 * scale,
-            gateY,
-            deltaSeconds * scale,
-          )
+        soldier.moveToward(
+          wallX + radius + 4 * scale,
+          gateY,
+          deltaSeconds * scale,
+        )
+        if (soldier.x >= wallX + radius + 4 * scale) {
+          this.gatePassers.delete(soldier)
+          this.gateLaneOffsets.delete(soldier)
+          this.soldierGateRoutes.delete(soldier)
+        }
       }
       return
     }
 
+    this.soldierGateRoutes.delete(soldier)
     soldier.moveToward(targetX, targetY, deltaSeconds * scale)
   }
 
   private updateEnemies(deltaSeconds: number, size: BattlefieldSize): void {
     for (const enemy of this.enemies) {
+      if (this.enemiesFrozen) continue
       enemy.update(deltaSeconds)
       if (!enemy.alive) continue
+      if (!this.enemyAIEnabled) {
+        this.enemyMovementTargets.delete(enemy)
+        continue
+      }
       this.clampEnemyToBattlefield(enemy, size)
 
       const decision = this.getEnemyTarget(enemy)
@@ -1426,6 +2357,7 @@ private applyDrawing(
     deltaSeconds: number,
     size: BattlefieldSize,
   ): void {
+    this.enemyMovementTargets.set(enemy, { x: targetX, y: targetY })
     const scale = Math.min(size.width / 900, size.height / 560)
     enemy.moveToward(targetX, targetY, deltaSeconds * scale)
   }
@@ -1962,7 +2894,7 @@ private applyDrawing(
             !projectile.target.alive
           ) &&
           projectile.x >= 0 &&
-          projectile.x <= this.canvas.clientWidth,
+            projectile.x <= BATTLEFIELD_WORLD_SIZE.width,
       ),
     )
   }
@@ -1985,6 +2917,26 @@ private applyDrawing(
     const activeEnemies = new Set(this.enemies)
     for (const enemy of this.enemyTargets.keys()) {
       if (!activeEnemies.has(enemy)) this.enemyTargets.delete(enemy)
+    }
+    const activeSoldiers = new Set(this.soldiers)
+    for (const soldier of this.soldierTargets.keys()) {
+      const target = this.soldierTargets.get(soldier)
+      if (
+        !activeSoldiers.has(soldier) ||
+        (target instanceof Soldier && !activeSoldiers.has(target)) ||
+        (target instanceof Enemy && !activeEnemies.has(target))
+      ) {
+        this.soldierTargets.delete(soldier)
+      }
+    }
+    for (const soldier of this.soldierMovementTargets.keys()) {
+      if (!activeSoldiers.has(soldier)) this.soldierMovementTargets.delete(soldier)
+    }
+    for (const enemy of this.enemyMovementTargets.keys()) {
+      if (!activeEnemies.has(enemy)) this.enemyMovementTargets.delete(enemy)
+    }
+    for (const soldier of this.developerSoldierOrders.keys()) {
+      if (!activeSoldiers.has(soldier)) this.developerSoldierOrders.delete(soldier)
     }
   }
 
@@ -2155,8 +3107,8 @@ private assignFormation(
       const row = Math.floor(index / columns)
       const column = index % columns
 
-      x = size.width * 0.55 + column * 40 * scale
-      y = centerY - 85 * scale + row * 40 * scale
+      x = size.width * 0.56 + column * 40 * scale
+      y = centerY - 10 * scale + row * 40 * scale
 
       break
     }
@@ -2175,15 +3127,16 @@ private assignFormation(
 
     // INK FARMERS: Protected rear area
     case 'ink-farmer': {
-      const columns = 3
-      const row = Math.floor(index / columns)
-      const column = index % columns
+  const columns = 3
+  const row = Math.floor(index / columns)
+  const column = index % columns
 
-      x = size.width * 0.24 + column * 40 * scale
-      y = centerY - 35 * scale + row * 40 * scale
+  // Upper-right area beside the defense line
+  x = size.width * 0.35 + column * 42 * scale
+  y = size.height * 0.25 + row * 42 * scale
 
-      break
-    }
+  break
+}
   }
 
   soldier.setFormation(
@@ -2256,8 +3209,11 @@ private assignFormation(
   }
 
   private checkWaveProgress(): void {
+    if (this.status !== 'wave-active' && this.status !== 'boss-battle') return
+
     const wave =
       this.status === 'boss-battle' ? BOSS_WAVE : WAVE_CONFIG[this.waveIndex]
+    if (!wave) return
     if (
       this.spawnedInWave !== wave.enemyCount ||
       this.enemies.some((enemy) => enemy.alive)
@@ -2290,6 +3246,7 @@ private assignFormation(
     this.soldiers.length = 0
     this.gatePassers.clear()
     this.gateLaneOffsets.clear()
+    this.soldierGateRoutes.clear()
     this.projectiles.length = 0
     this.fences.splice(
       0,
@@ -2347,18 +3304,171 @@ private assignFormation(
     })
   }
 
+  private drawDeveloperOverlays(
+    context: CanvasRenderingContext2D,
+    size: BattlefieldSize,
+  ): void {
+    const scale = Math.min(size.width / 900, size.height / 560)
+    const options = this.developerDebugOptions
+    context.save()
+    context.lineWidth = Math.max(1, 1.5 * scale)
+    context.setLineDash([5 * scale, 4 * scale])
+
+    if (options.baseDetection) {
+      const origin = this.base.getDefenseOrigin(size)
+      context.strokeStyle = 'rgba(255, 190, 72, 0.75)'
+      context.beginPath()
+      context.arc(origin.x, origin.y, BASE_DEFENSE_RANGE * scale, 0, Math.PI * 2)
+      context.stroke()
+    }
+
+    if (options.detectionRanges && this.soldiers.some((soldier) => soldier.alive)) {
+      context.strokeStyle = 'rgba(78, 223, 201, 0.45)'
+      context.setLineDash([2 * scale, 6 * scale])
+      context.strokeRect(1, 1, size.width - 2, size.height - 2)
+      context.setLineDash([5 * scale, 4 * scale])
+    }
+
+    for (const soldier of this.soldiers) {
+      if (!soldier.alive) continue
+      const movementTarget = this.soldierMovementTargets.get(soldier)
+      const target = this.soldierTargets.get(soldier)
+
+      if (options.attackRanges) {
+        context.strokeStyle = 'rgba(77, 170, 255, 0.55)'
+        context.beginPath()
+        context.arc(
+          soldier.x,
+          soldier.y,
+          soldier.stats.range * scale,
+          0,
+          Math.PI * 2,
+        )
+        context.stroke()
+      }
+      if (options.movementPaths && movementTarget) {
+        context.strokeStyle = 'rgba(69, 173, 255, 0.8)'
+        context.beginPath()
+        context.moveTo(soldier.x, soldier.y)
+        context.lineTo(movementTarget.x, movementTarget.y)
+        context.stroke()
+      }
+      if (options.formationPositions) {
+        context.strokeStyle = 'rgba(90, 230, 159, 0.85)'
+        context.beginPath()
+        context.arc(soldier.formationX, soldier.formationY, 5 * scale, 0, Math.PI * 2)
+        context.stroke()
+      }
+      if (options.targetLines && target) {
+        context.strokeStyle = 'rgba(255, 94, 94, 0.8)'
+        context.beginPath()
+        context.moveTo(soldier.x, soldier.y)
+        const targetPosition =
+          target instanceof ArcherTower
+            ? target.getPosition(size)
+            : { x: target.x, y: target.y }
+        context.lineTo(targetPosition.x, targetPosition.y)
+        context.stroke()
+      }
+      if (options.collisionBounds) {
+        context.strokeStyle = 'rgba(82, 189, 255, 0.8)'
+        context.beginPath()
+        context.arc(soldier.x, soldier.y, soldier.radius * scale, 0, Math.PI * 2)
+        context.stroke()
+      }
+    }
+
+    for (const enemy of this.enemies) {
+      if (!enemy.alive) continue
+      const movementTarget = this.enemyMovementTargets.get(enemy)
+      if (options.attackRanges) {
+        context.strokeStyle = 'rgba(255, 82, 105, 0.55)'
+        context.beginPath()
+        context.arc(enemy.x, enemy.y, enemy.stats.range * scale, 0, Math.PI * 2)
+        context.stroke()
+      }
+      if (options.detectionRanges) {
+        context.strokeStyle = 'rgba(255, 146, 63, 0.7)'
+        context.beginPath()
+        context.arc(
+          enemy.x,
+          enemy.y,
+          this.getNearbyTargetRange(enemy, size),
+          0,
+          Math.PI * 2,
+        )
+        context.stroke()
+      }
+      if (options.movementPaths && movementTarget) {
+        context.strokeStyle = 'rgba(255, 132, 85, 0.85)'
+        context.beginPath()
+        context.moveTo(enemy.x, enemy.y)
+        context.lineTo(movementTarget.x, movementTarget.y)
+        context.stroke()
+      }
+      if (options.targetLines) {
+        const target = this.enemyTargets.get(enemy)
+        let targetPosition: Point | null = null
+        if (target?.kind === 'soldier' || target?.kind === 'tower') {
+          targetPosition =
+            target.target instanceof ArcherTower
+              ? target.target.getPosition(size)
+              : { x: target.target.x, y: target.target.y }
+        } else if (target?.kind === 'fence') {
+          targetPosition = { x: target.target.x, y: target.target.y }
+        } else if (target?.kind === 'base') {
+          targetPosition = this.base.getDefenseOrigin(size)
+        }
+        if (targetPosition) {
+          context.strokeStyle = 'rgba(255, 65, 87, 0.8)'
+          context.beginPath()
+          context.moveTo(enemy.x, enemy.y)
+          context.lineTo(targetPosition.x, targetPosition.y)
+          context.stroke()
+        }
+      }
+      if (options.collisionBounds) {
+        context.strokeStyle = 'rgba(255, 108, 108, 0.85)'
+        context.beginPath()
+        context.arc(
+          enemy.x,
+          enemy.y,
+          this.getEnemyCollisionRadius(enemy, size),
+          0,
+          Math.PI * 2,
+        )
+        context.stroke()
+      }
+    }
+
+    if (options.attackRanges && this.archerTowerStatus === 'active') {
+      const position = this.archerTower.getPosition(size)
+      context.strokeStyle = 'rgba(255, 224, 90, 0.7)'
+      context.beginPath()
+      context.arc(position.x, position.y, this.archerTower.range * scale, 0, Math.PI * 2)
+      context.stroke()
+    }
+
+    if (options.fenceBounds) {
+      context.setLineDash([3 * scale, 3 * scale])
+      context.strokeStyle = 'rgba(255, 219, 101, 0.8)'
+      for (const fence of this.fences) {
+        const halfWidth = fence.isBoundary ? 4 * scale : 34 * scale
+        context.strokeRect(
+          fence.x - halfWidth,
+          size.height * 0.48,
+          halfWidth * 2,
+          size.height * 0.29,
+        )
+      }
+    }
+
+    context.restore()
+  }
+
   private drawWar(context: CanvasRenderingContext2D, size: BattlefieldSize): void {
     const scale = Math.min(size.width / 900, size.height / 560)
-    if (this.preview) {
-      context.save()
-      context.globalAlpha = Math.min(1, this.preview.remaining / 0.28)
-      this.preview.soldier.draw(context, size)
-      context.restore()
-    }
-    for (const soldier of this.soldiers) soldier.draw(context, size)
-    for (const enemy of this.enemies) enemy.draw(context, size)
     this.drawFences(context, size)
-
     context.save()
     context.lineWidth = Math.max(1, 2 * scale)
     context.strokeStyle = '#25221f'
@@ -2394,6 +3504,20 @@ private assignFormation(
       context.restore()
     }
     context.restore()
+  }
+
+  private drawWarCharacters(
+    context: CanvasRenderingContext2D,
+    size: BattlefieldSize,
+  ): void {
+    if (this.preview) {
+      context.save()
+      context.globalAlpha = Math.min(1, this.preview.remaining / 0.28)
+      this.preview.soldier.draw(context, size)
+      context.restore()
+    }
+    for (const soldier of this.soldiers) soldier.draw(context, size)
+    for (const enemy of this.enemies) enemy.draw(context, size)
   }
 
 private drawFences(

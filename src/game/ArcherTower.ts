@@ -1,8 +1,11 @@
 import type { BattlefieldSize } from './types'
-import { CAMP_BOUNDARY_X_RATIO } from './CampEnvironment'
+import {
+  CAMP_BASE_SCALE,
+  CAMP_BOUNDARY_X_RATIO,
+} from './CampEnvironment'
 
 export const ARCHER_TOWER_PRICE = 200
-export const ARCHER_TOWER_VISUAL_SCALE = 0.6
+export const ARCHER_TOWER_VISUAL_SCALE = 1
 
 export type ArcherTowerStatus = 'not-purchased' | 'active' | 'destroyed'
 
@@ -37,7 +40,7 @@ export class ArcherTower {
   getPosition(size: BattlefieldSize): { x: number; y: number } {
     const scale = Math.min(size.width / 900, size.height / 560)
     const groundY = size.height * 0.77
-    const castleTop = groundY - 190 * scale
+    const castleTop = groundY - 190 * scale * CAMP_BASE_SCALE
     return {
       x: size.width * CAMP_BOUNDARY_X_RATIO - 36 * scale,
       y: castleTop - 16 * scale,
@@ -55,77 +58,109 @@ export class ArcherTower {
     }
   }
 
-  draw(context: CanvasRenderingContext2D, size: BattlefieldSize): void {
-    if (!this.alive && this.destructionTimer > 0.7) return
+ 
+draw(context: CanvasRenderingContext2D, size: BattlefieldSize): void {
+  if (!this.alive && this.destructionTimer > 0.7) return
 
-    const scale = Math.min(size.width / 900, size.height / 560)
-    const { x, y } = this.getPosition(size)
-    const platformWidth = 86 * scale
-    const platformHeight = 46 * scale
-    const fade = this.alive
-      ? 1
-      : Math.max(0, 1 - this.destructionTimer / 0.7)
-    const fall = this.alive ? 0 : this.destructionTimer * 18 * scale
+  const scale = Math.min(size.width / 900, size.height / 560)
+  const { x, y } = this.getPosition(size)
 
-    context.save()
-    context.translate(x, y + fall)
-    context.rotate(this.alive ? 0 : Math.min(0.45, this.destructionTimer * 0.7))
-    context.globalAlpha = fade
+  const fade = this.alive
+    ? 1
+    : Math.max(0, 1 - this.destructionTimer / 0.7)
 
-    context.save()
-    context.scale(ARCHER_TOWER_VISUAL_SCALE, ARCHER_TOWER_VISUAL_SCALE)
+  const fall = this.alive ? 0 : this.destructionTimer * 18 * scale
+
+  context.save()
+  context.translate(x, y + fall)
+  context.rotate(this.alive ? 0 : Math.min(0.45, this.destructionTimer * 0.7))
+  context.globalAlpha = fade
+
+  const s = scale * ARCHER_TOWER_VISUAL_SCALE
+
+  context.lineCap = 'round'
+  context.lineJoin = 'round'
+
+  // Wooden support legs
+  context.strokeStyle = '#68452c'
+  context.lineWidth = Math.max(2, 7 * s)
+  context.beginPath()
+  context.moveTo(-18 * s, 5 * s)
+  context.lineTo(-12 * s, -48 * s)
+  context.moveTo(18 * s, 5 * s)
+  context.lineTo(12 * s, -48 * s)
+  context.stroke()
+
+  // Cross supports (horizontal)
+  context.strokeStyle = '#49301f'
+  context.lineWidth = Math.max(1.5, 3 * s)
+  context.beginPath()
+  context.moveTo(-15 * s, -22 * s)
+  context.lineTo(15 * s, -22 * s)
+  context.moveTo(-14 * s, -38 * s)
+  context.lineTo(14 * s, -38 * s)
+  context.stroke()
+
+  // Diagonal braces
+  context.lineWidth = Math.max(1.5, 2.5 * s)
+  context.beginPath()
+  context.moveTo(-15 * s, -22 * s)
+  context.lineTo(14 * s, -38 * s)
+  context.moveTo(15 * s, -22 * s)
+  context.lineTo(-14 * s, -38 * s)
+  context.stroke()
+
+  // Back railing (behind the archer)
+  context.strokeStyle = '#68452c'
+  context.lineWidth = Math.max(1.5, 2.5 * s)
+  context.beginPath()
+  context.moveTo(-23 * s, -53 * s)
+  context.lineTo(-23 * s, -72 * s)
+  context.moveTo(23 * s, -53 * s)
+  context.lineTo(23 * s, -72 * s)
+  context.moveTo(-23 * s, -72 * s)
+  context.lineTo(23 * s, -72 * s)
+  context.stroke()
+
+  // Platform
+  context.fillStyle = '#9a7047'
+  context.fillRect(-25 * s, -53 * s, 50 * s, 9 * s)
+
+  context.strokeStyle = '#49301f'
+  context.lineWidth = Math.max(1, 2 * s)
+  context.strokeRect(-25 * s, -53 * s, 50 * s, 9 * s)
+
+  // Archer standing on the platform
+  const archerY = -80 * s
+  this.drawArcher(context, s, archerY)
+
+  // Health bar
+  if (this.alive) {
+    const barWidth = 68 * s
+    const barHeight = Math.max(2, 5 * s)
+    const barY = -112 * s
+
+    context.fillStyle = '#d7c9b5'
+    context.fillRect(-barWidth / 2, barY, barWidth, barHeight)
+
+    context.fillStyle =
+      this.health / this.maxHealth > 0.35 ? '#28688a' : '#b44832'
+
+    context.fillRect(
+      -barWidth / 2,
+      barY,
+      barWidth * (this.health / this.maxHealth),
+      barHeight,
+    )
+
     context.strokeStyle = '#25221f'
-    context.fillStyle = '#ead8c2'
-    context.lineWidth = Math.max(2, 3 * scale)
-    context.lineCap = 'round'
-    context.lineJoin = 'round'
-
-    context.beginPath()
-    context.moveTo(-platformWidth / 2, platformHeight / 2)
-    context.lineTo(-platformWidth / 2, -platformHeight / 2)
-    context.lineTo(platformWidth / 2, -platformHeight / 2)
-    context.lineTo(platformWidth / 2, platformHeight / 2)
-    context.closePath()
-    context.fill()
-    context.stroke()
-
-    context.beginPath()
-    context.moveTo(-platformWidth * 0.58, platformHeight / 2)
-    context.lineTo(platformWidth * 0.58, platformHeight / 2)
-    context.moveTo(-platformWidth * 0.42, platformHeight / 2)
-    context.lineTo(-platformWidth * 0.42, platformHeight + 38 * scale)
-    context.moveTo(platformWidth * 0.42, platformHeight / 2)
-    context.lineTo(platformWidth * 0.42, platformHeight + 38 * scale)
-    context.stroke()
-
-    context.restore()
-
-    const radius = 17 * scale
-    const platformTop = -platformHeight * ARCHER_TOWER_VISUAL_SCALE / 2
-    const archerY = platformTop - radius * 1.8
-    this.drawArcher(context, scale, archerY)
-
-    if (this.alive) {
-      const barWidth = 68 * scale * ARCHER_TOWER_VISUAL_SCALE
-      const barHeight = 5 * scale
-      const barY = archerY - radius * 2.5
-      context.fillStyle = '#d7c9b5'
-      context.fillRect(-barWidth / 2, barY, barWidth, barHeight)
-      context.fillStyle =
-        this.health / this.maxHealth > 0.35 ? '#28688a' : '#b44832'
-      context.fillRect(
-        -barWidth / 2,
-        barY,
-        barWidth * (this.health / this.maxHealth),
-        barHeight,
-      )
-      context.strokeStyle = '#25221f'
-      context.lineWidth = Math.max(1, scale)
-      context.strokeRect(-barWidth / 2, barY, barWidth, barHeight)
-    }
-
-    context.restore()
+    context.lineWidth = Math.max(1, scale)
+    context.strokeRect(-barWidth / 2, barY, barWidth, barHeight)
   }
+
+  context.restore()
+}
+
 
   private drawArcher(
     context: CanvasRenderingContext2D,

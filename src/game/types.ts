@@ -15,6 +15,11 @@ export type BattlefieldSize = {
   height: number
 }
 
+export const BATTLEFIELD_WORLD_SIZE: BattlefieldSize = {
+  width: 1800,
+  height: 560,
+}
+
 export type GameState =
   | 'menu'
   | 'preparation'

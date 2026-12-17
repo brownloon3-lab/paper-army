@@ -47,7 +47,7 @@ export function GameHUD({
         </span>
         <span>
           <strong>Draw to Defnese</strong>
-          <small>Battlefield No. 1</small>
+          <small>Battlefield </small>
         </span>
       </div>
 

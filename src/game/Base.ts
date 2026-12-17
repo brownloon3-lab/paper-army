@@ -1,6 +1,10 @@
 
 import type { BattlefieldSize } from './types'
-import { CampEnvironment } from './CampEnvironment'
+import {
+  CAMP_BASE_SCALE,
+  CAMP_BOUNDARY_X_RATIO,
+  CampEnvironment,
+} from './CampEnvironment'
 
 export class Base {
   private animationTime = 0
@@ -23,6 +27,7 @@ export class Base {
     this.shotTimer += deltaSeconds
     this.regenerationTimer += deltaSeconds
     this.camp.update(deltaSeconds, size, warActive)
+    
   }
 
   resetCamp(size: BattlefieldSize): void {
@@ -35,6 +40,14 @@ export class Base {
 
   drawPeople(context: CanvasRenderingContext2D, size: BattlefieldSize): void {
     this.camp.drawPeople(context, size)
+  }
+
+  drawForeground(context: CanvasRenderingContext2D, size: BattlefieldSize): void {
+    this.camp.drawForeground(context, size)
+  }
+
+  getCampGateRoute(size: BattlefieldSize): Array<{ x: number; y: number }> {
+    return this.camp.getGateRoute(size)
   }
 
   hit(): void {
@@ -54,10 +67,12 @@ export class Base {
   getDefenseOrigin(size: BattlefieldSize): { x: number; y: number } {
     const scale = Math.min(size.width / 900, size.height / 560)
     const groundY = size.height * 0.77
-    const baseHeight = 190 * scale
+    const baseWidth = 170 * scale * CAMP_BASE_SCALE
+    const baseLeft =
+      (size.width * CAMP_BOUNDARY_X_RATIO - baseWidth) / 2
     return {
-      x: Math.max(18, size.width * 0.035) + 155 * scale,
-      y: groundY - baseHeight + 76 * scale,
+      x: baseLeft + 155 * scale * CAMP_BASE_SCALE,
+      y: groundY - 114 * scale * CAMP_BASE_SCALE,
     }
   }
 
@@ -72,8 +87,11 @@ export class Base {
     const baseWidth = 170 * scale
     const baseHeight = 190 * scale
 
-    const left = Math.max(18, size.width * 0.035)
-    const groundY = size.height * 0.77
+    const left = Math.max(18 * scale, size.width * 0.035)
+    const wallX = size.width * CAMP_BOUNDARY_X_RATIO
+    const centeredLeft =
+      (wallX - baseWidth * CAMP_BASE_SCALE) / 2
+    const groundY = size.height * 0.66
     const top = groundY - baseHeight
 
     const hp = maxHealth > 0
@@ -96,6 +114,11 @@ export class Base {
     context.save()
 
     context.translate(sway + hitShake, 0)
+    context.translate(
+      centeredLeft - left * CAMP_BASE_SCALE,
+      groundY * (1 - CAMP_BASE_SCALE),
+    )
+    context.scale(CAMP_BASE_SCALE, CAMP_BASE_SCALE)
 
     context.strokeStyle = '#25221f'
     context.fillStyle = '#f3ead4'

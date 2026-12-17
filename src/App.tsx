@@ -2,10 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { GameCanvas } from './components/GameCanvas'
 import { GameHUD } from './components/GameHUD'
 import { GameToolbar } from './components/GameToolbar'
+import { DeveloperPanel } from './components/DeveloperPanel'
 import { LoadingScreen } from './components/LoadingScreen'
 import { SoldierEncyclopedia } from './components/SoldierEncyclopedia'
 import { SoldierSelectionToolbar } from './components/SoldierSelectionToolbar'
+import { Tutorial } from './components/Tutorial'
 import { GameEngine } from './game/GameEngine'
+import type { DeveloperSnapshot } from './game/GameEngine'
 import { loadEssentialAssets } from './game/assetLoader'
 
 import type {
@@ -52,6 +55,7 @@ function playCue(
 function App() {
   
   const engineRef = useRef<GameEngine | null>(null)
+  const [developerEngine, setDeveloperEngine] = useState<GameEngine | null>(null)
   const [tool, setTool] = useState<Tool>('pencil')
   const [selectedSoldier, setSelectedSoldier] =
     useState<SoldierType>('swordsman')
@@ -70,6 +74,12 @@ function App() {
   const [inkRewards, setInkRewards] = useState<InkReward[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isEncyclopediaOpen, setIsEncyclopediaOpen] = useState(false)
+  const [isTutorialOpen, setIsTutorialOpen] = useState(false)
+  const [isDeveloperMode, setIsDeveloperMode] = useState(false)
+  const [isDeveloperPanelOpen, setIsDeveloperPanelOpen] = useState(false)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [developerSnapshot, setDeveloperSnapshot] =
+    useState<DeveloperSnapshot | null>(null)
   const [loadingProgress, setLoadingProgress] = useState(0)
   const [loadingError, setLoadingError] = useState<string | null>(null)
   const [loadingAttempt, setLoadingAttempt] = useState(0)
@@ -152,6 +162,8 @@ useEffect(() => {
 
   const handleEngineReady = useCallback((engine: GameEngine) => {
     engineRef.current = engine
+    setDeveloperEngine(engine)
+    setDeveloperSnapshot(engine.getDeveloperSnapshot())
   }, [])
 
   const handleSoldierSelect = (type: SoldierType) => {
@@ -161,7 +173,42 @@ useEffect(() => {
 
   const handleWarUpdate = useCallback((snapshot: WarSnapshot) => {
     setWar(snapshot)
+    setIsPaused(snapshot.status === 'paused')
+    setIsWarStarted(snapshot.status !== 'menu')
+    warStartedRef.current = snapshot.status !== 'menu'
+    setDeveloperSnapshot(engineRef.current?.getDeveloperSnapshot() ?? null)
   }, [])
+
+  const handleDeveloperModeToggle = (enabled: boolean) => {
+    engineRef.current?.setDeveloperMode(enabled)
+    setIsDeveloperMode(enabled)
+    setDeveloperSnapshot(engineRef.current?.getDeveloperSnapshot() ?? null)
+    setIsDeveloperPanelOpen(false)
+  }
+
+  useEffect(() => {
+    if (!isDeveloperMode) return
+
+    const refresh = () => {
+      setDeveloperSnapshot(engineRef.current?.getDeveloperSnapshot() ?? null)
+    }
+    const intervalId = window.setInterval(refresh, 300)
+    return () => window.clearInterval(intervalId)
+  }, [isDeveloperMode])
+
+  useEffect(() => {
+    if (!isDeveloperMode) return
+
+    const handleDeveloperShortcut = (event: KeyboardEvent) => {
+      if (event.key !== 'F2') return
+      event.preventDefault()
+      setIsDeveloperPanelOpen((open) => !open)
+      setIsSettingsOpen(false)
+    }
+
+    window.addEventListener('keydown', handleDeveloperShortcut)
+    return () => window.removeEventListener('keydown', handleDeveloperShortcut)
+  }, [isDeveloperMode])
 
   const handleCoinReward = useCallback((reward: CoinReward) => {
     setCoinRewards((rewards) => [...rewards, reward])
@@ -436,6 +483,8 @@ const handleMuteToggle = () => {
         onPurchaseTower={handlePurchaseTower}
         // onOpenArmy={() => setIsEncyclopediaOpen(true)}
       />
+ 
+
       <GameCanvas
         tool={tool}
         isPaused={isPaused}
@@ -510,7 +559,35 @@ const handleMuteToggle = () => {
        onMuteToggle={handleMuteToggle}
         onStartWar={handleStartWar}
         onOpenArmy={() => setIsEncyclopediaOpen(true)}
+        onOpenTutorial={() => setIsTutorialOpen(true)}
+        onOpenSettings={() => setIsSettingsOpen((open) => !open)}
       />
+      {isDeveloperMode && (
+        <div className="developer-mode-indicator" role="status">
+          <span aria-hidden="true" />
+          DEV MODE · F2
+          <button type="button" onClick={() => setIsDeveloperPanelOpen(true)}>
+            Open panel
+          </button>
+        </div>
+      )}
+      {isSettingsOpen && (
+        <section className="game-settings-popover" aria-label="Game settings">
+          <header>
+            <strong>Settings</strong>
+            <button type="button" onClick={() => setIsSettingsOpen(false)} aria-label="Close settings">×</button>
+          </header>
+          <label>
+            <span>Developer Mode</span>
+            <input
+              type="checkbox"
+              checked={isDeveloperMode}
+              onChange={(event) => handleDeveloperModeToggle(event.currentTarget.checked)}
+            />
+          </label>
+          <small>Enables the testing panel and game controls. Press F2 to open it.</small>
+        </section>
+      )}
       {audioError && (
         <p className="audio-error" role="alert">
           {audioError}
@@ -550,6 +627,23 @@ const handleMuteToggle = () => {
       ))}
       </main>
 
+      {isDeveloperMode && isDeveloperPanelOpen && developerSnapshot && developerEngine && (
+        <div
+          className="developer-panel-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setIsDeveloperPanelOpen(false)
+            }
+          }}
+        >
+          <DeveloperPanel
+            engine={developerEngine}
+            snapshot={developerSnapshot}
+            onClose={() => setIsDeveloperPanelOpen(false)}
+          />
+        </div>
+      )}
+
           {isEncyclopediaOpen && (
   <div className="encyclopedia-modal-backdrop">
     <div className="encyclopedia-modal">
@@ -559,6 +653,9 @@ const handleMuteToggle = () => {
     </div>
   </div>
 )}
+      {isTutorialOpen && (
+        <Tutorial onClose={() => setIsTutorialOpen(false)} />
+      )}
     </>
     
   )
