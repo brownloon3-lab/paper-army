@@ -1,5 +1,5 @@
 import { Base } from './Base'
-import { CAMP_BOUNDARY_X_RATIO } from './CampEnvironment'
+import { CAMP_BASE_SCALE, CAMP_BOUNDARY_X_RATIO } from './CampEnvironment'
 import {
   ARCHER_TOWER_PRICE,
   ArcherTower,
@@ -2410,11 +2410,14 @@ private applyDrawing(
     const scale = Math.min(size.width / 900, size.height / 560)
     const radius = this.getEnemyCollisionRadius(enemy, size)
     const horizontalMargin = Math.min(size.width / 2, radius * 1.2)
-    const left = Math.max(18 * scale, size.width * 0.035)
+    const castleWidth = 170 * scale * CAMP_BASE_SCALE
+    const castleLeft =
+      (size.width * CAMP_BOUNDARY_X_RATIO - castleWidth) / 2
+    const overlap = Math.min(radius * 0.35, 8 * scale)
     const groundY = size.height * 0.77
     const top = groundY - 190 * scale
     return {
-      x: Math.min(left + 172 * scale, size.width - horizontalMargin),
+      x: Math.min(castleLeft + overlap, size.width - horizontalMargin),
       y: Math.max(top + 58 * scale, Math.min(groundY - 13 * scale, enemy.y)),
     }
   }
@@ -2703,9 +2706,13 @@ private applyDrawing(
     const target = this.getBaseAttackPosition(enemy, size)
     const distance = Math.hypot(target.x - enemy.x, target.y - enemy.y)
     const scale = Math.min(size.width / 900, size.height / 560)
+    const contactTolerance = Math.max(
+      2 * scale,
+      Math.min(this.getEnemyCollisionRadius(enemy, size) * 0.15, 5 * scale),
+    )
     enemy.faceToward(target.x)
 
-    if (distance > enemy.stats.range * scale) {
+    if (distance > contactTolerance) {
       this.moveEnemyToward(enemy, target.x, target.y, deltaSeconds, size)
       return
     }
